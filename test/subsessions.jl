@@ -196,6 +196,22 @@ edisplay = Bonito.use_electron_display(; app=get_test_app(), options=Dict{String
     close(server)
 end
 
+@testset "on(session, session.on_close) fires after detach_subsession!" begin
+    server = Server("127.0.0.1", 9434)
+    root = Bonito.HTTPSession(server)
+    sub = Session(root)
+    fired = Ref(false)
+    on(sub, sub.on_close) do closed
+        fired[] = closed
+    end
+    Bonito.detach_subsession!(sub)
+    Bonito.close_subsession(sub)
+    @test fired[]
+    @test isempty(sub.on_close.listeners)
+    close(root)
+    close(server)
+end
+
 @testset "sub imports don't leak onto root; assets stay available" begin
     # Subs re-emit their own imports into their own fragment; they must not be
     # copied onto the root (that leaked in #399), and the asset server must keep a
