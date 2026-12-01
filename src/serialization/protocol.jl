@@ -27,12 +27,19 @@ function process_message(session::Session, bytes::AbstractVector{UInt8}; slow::R
     # A page's messages are handled one after another: while one takes long,
     # everything the page sends after it waits, its pings included, and the
     # page looks frozen while every other page carries on. Say which.
-    t0 = time()
+    # Compilation is left out of the check: the first message of a kind in a
+    # process (every message, under code coverage) compiles its handlers, which
+    # says nothing about them. The counter is process wide, like `@time`'s.
+    Base.cumulative_compile_timing(true)
+    compile0 = first(Base.cumulative_compile_time_ns())
+    t0 = time_ns()
     try
         return process_message(session, data)
     finally
-        took = time() - t0
-        took >= slow && log_slow_message(session, data, took)
+        took = (time_ns() - t0) / 1e9
+        compiling = (first(Base.cumulative_compile_time_ns()) - compile0) / 1e9
+        Base.cumulative_compile_timing(false)
+        took - compiling >= slow && log_slow_message(session, data, took, compiling)
     end
 end
 
@@ -42,10 +49,10 @@ const MESSAGE_NAMES = Dict(UpdateObservable => "UpdateObservable", OnjsCallback 
     JSDoneLoading => "JSDoneLoading", FusedMessage => "FusedMessage", CloseSession => "CloseSession",
     PingPong => "PingPong", UpdateSession => "UpdateSession", GetSessionDOM => "GetSessionDOM")
 
-function log_slow_message(session::Session, data::AbstractDict, seconds::Real)
+function log_slow_message(session::Session, data::AbstractDict, seconds::Real, compile_seconds::Real)
     typ = get(data, "msg_type", "")
     id = string(get(data, "id", get(data, "session", "")))
-    @warn "slow message from a page: the page waited for it" page = first(root_session(session).id, 8) type = get(MESSAGE_NAMES, typ, typ) id seconds = round(seconds; digits = 2) listeners = message_listeners(session, data)
+    @warn "slow message from a page: the page waited for it" page = first(root_session(session).id, 8) type = get(MESSAGE_NAMES, typ, typ) id seconds = round(seconds; digits = 2) compile_seconds = round(compile_seconds; digits = 2) listeners = message_listeners(session, data)
     return nothing
 end
 
