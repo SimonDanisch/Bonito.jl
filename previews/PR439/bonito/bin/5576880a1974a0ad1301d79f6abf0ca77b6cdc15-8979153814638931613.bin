@@ -1,0 +1,30 @@
+Èek”Ù$495def34-7278-41a3-8693-f426327b7434£subÇ1Ç.j“Ù$495def34-7278-41a3-8693-f426327b7434£subÔÈ‘Èýk”Ù$495def34-7278-41a3-8693-f426327b7434£subÇLÇIj“Ù$495def34-7278-41a3-8693-f426327b7434£subÇ’Çe’¤1298“¡a¡b¡cÇe’¤1295È‚¨msg_type¡2§payloadÈgf“‚³8856325355142696090Çh¤1298´16654328556296766027Çh¤1295Úï(function onload(element) {
+    function onchange(e) {
+        if (element === e.srcElement) {
+            (__lookup_interpolated('16654328556296766027')).notify(element.selectedIndex + 1);
+        }
+    }
+    element.addEventListener("change", onchange);
+    element.selectedIndex = 1
+    function set_option_index(index) {
+        if (element.selectedIndex === index - 1) {
+            return
+        }
+        element.selectedIndex = index - 1;
+    }
+    __lookup_interpolated('16654328556296766027').on(set_option_index);
+    function set_options(opts) {
+        element.selectedIndex = 0;
+        // https://stackoverflow.com/questions/3364493/how-do-i-clear-all-options-in-a-dropdown-box
+        element.options.length = 0;
+        opts.forEach((opt, i) => element.options.add(new Option(opts[i], i)));
+        // Resetting selectedIndex to 0 here silently desynced Julia,
+        // which still believed the old `option_index`. Notify it (1-based)
+        // so both sides agree on the new selection.
+        if (__lookup_interpolated('16654328556296766027').value !== 1) {
+            (__lookup_interpolated('16654328556296766027')).notify(1);
+        }
+    }
+    __lookup_interpolated('8856325355142696090').on(set_options);
+}
+)(Bonito.lookup_node("4"));Ù8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:295

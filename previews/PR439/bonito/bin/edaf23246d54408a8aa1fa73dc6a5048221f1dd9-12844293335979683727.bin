@@ -1,0 +1,151 @@
+»(kîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«1«.jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub‘ê»'∞í»{kîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«1«.jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub‘ê»Ç®msg_type°9ßpayloadì»BkîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«<«9jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«ë«eí£187°5«’É®msg_type°1ßpayload«¥fìÄŸ\return value => {
+    Bonito.update_node_attribute(Bonito.lookup_node("2"), "max", value);
+}ŸR/home/runner/work/Bonito.jl/Bonito.jl/src/rendering/hyperscript_integration.jl:121£obs÷h£187»qkîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«R«OjìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«!ì«eí£183«eí£184«eí£182ï»ÌÇ®msg_type°2ßpayload»’fìÉ¥16395321706192880473÷h£183≥8615505989118339954÷h£184≤467845858544224803÷h£182⁄H{const e=Bonito.lookup_node("2");if(e){e["oninput"]=(event)=> {
+    const idx = event.srcElement.valueAsNumber;
+    if (idx !== __lookup_interpolated('16395321706192880473').value) {
+        __lookup_interpolated('16395321706192880473').notify(idx)
+        if (Bonito.is_no_connection()) {
+            const vals = __lookup_interpolated('467845858544224803').value;
+            __lookup_interpolated('8615505989118339954').notify(vals[idx - 1], true);
+        }
+    }
+}}else{console.warn('Bonito: skip '+"oninput"+' from '+"/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:405")}}Ÿ8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:405»DkîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«<«9jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«ë«eí£188°1«◊É®msg_type°1ßpayload«∂fìÄŸ^return value => {
+    Bonito.update_node_attribute(Bonito.lookup_node("2"), "value", value);
+}ŸR/home/runner/work/Bonito.jl/Bonito.jl/src/rendering/hyperscript_integration.jl:121£obs÷h£188»!,kîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«1«.jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub‘ê» …Ç®msg_type°2ßpayload» ±fìÅ≥9532666316884797567Å£184Ö°3í»'kîŸ$54bb09e9-3507-4f9c-ada9-cd393529a132£sub«1«.jìŸ$54bb09e9-3507-4f9c-ada9-cd393529a132£sub‘ê»ƒá®msg_type¢12§html»Ciì£diví»7iì£divë»iì•styleë⁄Â.bs-ab6e4e8828f82b11 {
+  width: 300px;
+  height: 50px;
+  padding: 12px;
+  margin: 2px;
+  background-color: silver;
+  border-radius: 2px;
+  box-shadow: 0 4px 8px rgba(0.0, 0.0, 51.0, 0.2);
+  color: white;
+}
+.bs-d2278d9b29df3d3c {
+  display: grid;
+  grid-template-columns: none;
+  grid-template-rows: none;
+  grid-gap: 10px;
+  grid-template-areas: none;
+  justify-content: normal;
+  justify-items: legacy;
+  align-content: normal;
+  align-items: legacy;
+  width: 100%;
+  height: 100%;
+}
+ÅÆdata-jscall-id¢33ÇÆdata-jscall-id¢32•style∞display:contents»}iì£divë»Iiì£divì«Wiì£divë«iì£divêÅÆdata-jscall-id¢27ÉÆdata-jscall-id¢26•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢29ÉÆdata-jscall-id¢28•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢31ÉÆdata-jscall-id¢30•class¥ bs-ab6e4e8828f82b11•style†ÉÆdata-jscall-id¢25•class¥ bs-d2278d9b29df3d3c•style†ÇÆdata-jscall-id¢34•style∞display:contentsÑÆdata-jscall-id∫subsession-application-dom¢idŸ$54bb09e9-3507-4f9c-ada9-cd393529a132•classØbonito-fragment•style∞display:contents®messagesê™session_idŸ$54bb09e9-3507-4f9c-ada9-cd393529a132ßreplace¬Æsession_status£sub±dom_node_selector°6«∫kîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«m«jjìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«<ë«8jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«
+ë«eí£184¿«É®msg_type°0ßpayload¢id£184°4í»ÅkîŸ$6b7f46fd-6885-4751-8e44-cff562a7df46£sub«1«.jìŸ$6b7f46fd-6885-4751-8e44-cff562a7df46£sub‘ê»á®msg_type¢12§html»ùiì£diví»7iì£divë»iì•styleë⁄Â.bs-ab6e4e8828f82b11 {
+  width: 300px;
+  height: 50px;
+  padding: 12px;
+  margin: 2px;
+  background-color: silver;
+  border-radius: 2px;
+  box-shadow: 0 4px 8px rgba(0.0, 0.0, 51.0, 0.2);
+  color: white;
+}
+.bs-d2278d9b29df3d3c {
+  display: grid;
+  grid-template-columns: none;
+  grid-template-rows: none;
+  grid-gap: 10px;
+  grid-template-areas: none;
+  justify-content: normal;
+  justify-items: legacy;
+  align-content: normal;
+  align-items: legacy;
+  width: 100%;
+  height: 100%;
+}
+ÅÆdata-jscall-id¢45ÇÆdata-jscall-id¢44•style∞display:contents»◊iì£divë»£iì£divî«Wiì£divë«iì£divêÅÆdata-jscall-id¢37ÉÆdata-jscall-id¢36•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢39ÉÆdata-jscall-id¢38•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢41ÉÆdata-jscall-id¢40•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢43ÉÆdata-jscall-id¢42•class¥ bs-ab6e4e8828f82b11•style†ÉÆdata-jscall-id¢35•class¥ bs-d2278d9b29df3d3c•style†ÇÆdata-jscall-id¢46•style∞display:contentsÑÆdata-jscall-id∫subsession-application-dom¢idŸ$6b7f46fd-6885-4751-8e44-cff562a7df46•classØbonito-fragment•style∞display:contents®messagesê™session_idŸ$6b7f46fd-6885-4751-8e44-cff562a7df46ßreplace¬Æsession_status£sub±dom_node_selector°6«∫kîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«m«jjìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«<ë«8jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«
+ë«eí£184¿«É®msg_type°0ßpayload¢id£184°1í»qkîŸ$6a37324c-7ffb-4925-b05a-3050471afbe3£sub«1«.jìŸ$6a37324c-7ffb-4925-b05a-3050471afbe3£sub‘ê»á®msg_type¢12§html»çiì£diví»7iì£divë»iì•styleë⁄Â.bs-ab6e4e8828f82b11 {
+  width: 300px;
+  height: 50px;
+  padding: 12px;
+  margin: 2px;
+  background-color: silver;
+  border-radius: 2px;
+  box-shadow: 0 4px 8px rgba(0.0, 0.0, 51.0, 0.2);
+  color: white;
+}
+.bs-d2278d9b29df3d3c {
+  display: grid;
+  grid-template-columns: none;
+  grid-template-rows: none;
+  grid-gap: 10px;
+  grid-template-areas: none;
+  justify-content: normal;
+  justify-items: legacy;
+  align-content: normal;
+  align-items: legacy;
+  width: 100%;
+  height: 100%;
+}
+ÅÆdata-jscall-id¢15ÇÆdata-jscall-id¢14•style∞display:contents«»iì£divë«ïiì£divë«Wiì£divë«iì£divêÅÆdata-jscall-id¢13ÉÆdata-jscall-id¢12•class¥ bs-ab6e4e8828f82b11•style†ÉÆdata-jscall-id¢11•class¥ bs-d2278d9b29df3d3c•style†ÇÆdata-jscall-id¢16•style∞display:contentsÑÆdata-jscall-id∫subsession-application-dom¢idŸ$6a37324c-7ffb-4925-b05a-3050471afbe3•classØbonito-fragment•style∞display:contents®messagesê™session_idŸ$6a37324c-7ffb-4925-b05a-3050471afbe3ßreplace¬Æsession_status£sub±dom_node_selector°6«∫kîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«m«jjìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«<ë«8jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«
+ë«eí£184¿«É®msg_type°0ßpayload¢id£184°2í»ÃkîŸ$6dc6e97c-c048-460b-bfd6-cd9cb510ec39£sub«1«.jìŸ$6dc6e97c-c048-460b-bfd6-cd9cb510ec39£sub‘ê»iá®msg_type¢12§html»Ëiì£diví»7iì£divë»iì•styleë⁄Â.bs-ab6e4e8828f82b11 {
+  width: 300px;
+  height: 50px;
+  padding: 12px;
+  margin: 2px;
+  background-color: silver;
+  border-radius: 2px;
+  box-shadow: 0 4px 8px rgba(0.0, 0.0, 51.0, 0.2);
+  color: white;
+}
+.bs-d2278d9b29df3d3c {
+  display: grid;
+  grid-template-columns: none;
+  grid-template-rows: none;
+  grid-gap: 10px;
+  grid-template-areas: none;
+  justify-content: normal;
+  justify-items: legacy;
+  align-content: normal;
+  align-items: legacy;
+  width: 100%;
+  height: 100%;
+}
+ÅÆdata-jscall-id¢23ÇÆdata-jscall-id¢22•style∞display:contents»"iì£divë«Ôiì£diví«Wiì£divë«iì£divêÅÆdata-jscall-id¢19ÉÆdata-jscall-id¢18•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢21ÉÆdata-jscall-id¢20•class¥ bs-ab6e4e8828f82b11•style†ÉÆdata-jscall-id¢17•class¥ bs-d2278d9b29df3d3c•style†ÇÆdata-jscall-id¢24•style∞display:contentsÑÆdata-jscall-id∫subsession-application-dom¢idŸ$6dc6e97c-c048-460b-bfd6-cd9cb510ec39•classØbonito-fragment•style∞display:contents®messagesê™session_idŸ$6dc6e97c-c048-460b-bfd6-cd9cb510ec39ßreplace¬Æsession_status£sub±dom_node_selector°6«∫kîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«m«jjìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«<ë«8jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«
+ë«eí£184¿«É®msg_type°0ßpayload¢id£184°5í»€kîŸ$6d54efe0-9ff7-4926-a403-804447eb8efb£sub«1«.jìŸ$6d54efe0-9ff7-4926-a403-804447eb8efb£sub‘ê»xá®msg_type¢12§html»˜iì£diví»7iì£divë»iì•styleë⁄Â.bs-ab6e4e8828f82b11 {
+  width: 300px;
+  height: 50px;
+  padding: 12px;
+  margin: 2px;
+  background-color: silver;
+  border-radius: 2px;
+  box-shadow: 0 4px 8px rgba(0.0, 0.0, 51.0, 0.2);
+  color: white;
+}
+.bs-d2278d9b29df3d3c {
+  display: grid;
+  grid-template-columns: none;
+  grid-template-rows: none;
+  grid-gap: 10px;
+  grid-template-areas: none;
+  justify-content: normal;
+  justify-items: legacy;
+  align-content: normal;
+  align-items: legacy;
+  width: 100%;
+  height: 100%;
+}
+ÅÆdata-jscall-id¢59ÇÆdata-jscall-id¢58•style∞display:contents»1iì£divë»˝iì£divï«Wiì£divë«iì£divêÅÆdata-jscall-id¢49ÉÆdata-jscall-id¢48•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢51ÉÆdata-jscall-id¢50•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢53ÉÆdata-jscall-id¢52•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢55ÉÆdata-jscall-id¢54•class¥ bs-ab6e4e8828f82b11•style†«Wiì£divë«iì£divêÅÆdata-jscall-id¢57ÉÆdata-jscall-id¢56•class¥ bs-ab6e4e8828f82b11•style†ÉÆdata-jscall-id¢47•class¥ bs-d2278d9b29df3d3c•style†ÇÆdata-jscall-id¢60•style∞display:contentsÑÆdata-jscall-id∫subsession-application-dom¢idŸ$6d54efe0-9ff7-4926-a403-804447eb8efb•classØbonito-fragment•style∞display:contents®messagesê™session_idŸ$6d54efe0-9ff7-4926-a403-804447eb8efbßreplace¬Æsession_status£sub±dom_node_selector°6«∫kîŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«m«jjìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«<ë«8jìŸ$7f24983f-b5b1-4962-adfc-858e02573a09£sub«
+ë«eí£184¿«É®msg_type°0ßpayload¢id£184⁄≈Bonito.fetch_binary('bonito/bin/c76c69e585af719ae6927cbaf317b2d3773ded4e-6236904725082960427.bin').then(binary => {
+    const widget_statemaps = __lookup_interpolated('9532666316884797567')
+    console.log('Widget statemaps:', widget_statemaps)
+    const observables = Bonito.decode_binary(binary, false);
+    // Set up individual listeners for each observable
+    observables.forEach((obs, idx) => {
+        obs.on(value => {
+            const obs_states = widget_statemaps[obs.id]
+            const key = Bonito.generate_state_key(value);
+            const messages = obs_states[key];
+            if (messages){
+                messages.forEach(Bonito.process_message)
+            }
+        });
+    });
+
+})
+Ÿ7/home/runner/work/Bonito.jl/Bonito.jl/src/export.jl:236
