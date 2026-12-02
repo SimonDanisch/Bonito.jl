@@ -5,7 +5,8 @@
 The page that hosts this Julia, for sessions whose frontend it is ([`PageConnection`](@ref)):
 Julia that was compiled to WebAssembly and runs in the page it serves (Whisk.jl).
 
-- `post(bytes::Vector{UInt8})` hands bytes to the page,
+- `post(bytes::Array)` hands the bytes of an array of plain numbers to the page, which
+  copies them before `post` returns,
 - `messages()` is the `Channel{Vector{UInt8}}` of what the page sends,
 - `object_url(bytes::Vector{UInt8}, mime::String)` publishes bytes for the page and
   returns the URL it loads them from.
@@ -38,8 +39,11 @@ It is the default connection where the preference `page_connection` of Bonito is
 which the build of a module sets for the packages it compiles (see [`serves_page`](@ref)).
 
 The hosting page provides `window.whisk` with `post(bytes)`, `receive(bytes)` and the
-array `early`, and gets two kinds of messages, told apart by their first byte: the
-page to show (`P`, [`serve_page`](@ref)) and Bonito's binary messages (`B`).
+array `early`, and gets three kinds of messages, told apart by their first byte: the
+page to show (`P`, [`serve_page`](@ref)), Bonito's binary messages (`B`), and a large
+one in pieces (`S` with their number as a little-endian `UInt32`, then each piece as a
+message of its own, which the page joins): so what a message holds is not copied in
+Julia ([`PackedMessage`](@ref)).
 """
 mutable struct PageConnection <: FrontendConnection
     const host::PageHost
@@ -53,6 +57,20 @@ Base.close(connection::PageConnection) = (connection.open = false; nothing)
 function Base.write(connection::PageConnection, bytes::AbstractVector{UInt8})
     connection.host.post(UInt8[UInt8('B'); bytes])
     return nothing
+end
+
+function Base.write(connection::PageConnection, message::PackedMessage)
+    if sizeof(message) < PIECE_SIZE
+        connection.host.post(Vector{UInt8}(PackedMessage(vcat(Array[UInt8[UInt8('B')]], message.pieces))))
+    else
+        connection.host.post(UInt8[UInt8('S'); reinterpret(UInt8, UInt32[length(message.pieces)])])
+        foreach(connection.host.post, message.pieces)
+    end
+    return nothing
+end
+
+function serialize_binary(::PageConnection, message::SerializedMessage)
+    return message.compression ? serialize_binary(message) : PackedMessage(message)
 end
 
 function setup_connection(session::Session{PageConnection})

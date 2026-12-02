@@ -17,17 +17,24 @@ function SerializedMessage(session::Session, data)
 end
 
 function serialize_binary(sm::SerializedMessage)
-    bytes = MsgPack.pack(sm)
+    bytes = Vector{UInt8}(PackedMessage(sm))
     if sm.compression
         bytes = transcode(GzipCompressor, bytes)
     end
     return bytes
 end
 
+"""
+    serialize_binary(connection::FrontendConnection, sm::SerializedMessage)
+
+What `connection` is given to `write` for `sm`: its bytes, or a
+[`PackedMessage`](@ref) for a connection that sends one as it is.
+"""
+serialize_binary(::FrontendConnection, sm::SerializedMessage) = serialize_binary(sm)
+
 function BinaryMessage(session::Session, data)
     sm = SerializedMessage(session, data)
-    bytes = MsgPack.pack(sm)
-    return BinaryMessage(bytes)
+    return BinaryMessage(Vector{UInt8}(PackedMessage(sm)))
 end
 
 function serialize_binary(session::Session, msg::BinaryMessage)

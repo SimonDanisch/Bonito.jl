@@ -516,7 +516,7 @@ function Sockets.send(session::Session, message::Dict{String}; large=false)
 end
 
 # Backwards compatibility for connections that dont expect a SerializedMessage but Vector{UInt8}
-Base.write(connection::FrontendConnection, sm::SerializedMessage) = write(connection, serialize_binary(sm))
+Base.write(connection::FrontendConnection, sm::SerializedMessage) = write(connection, serialize_binary(connection, sm))
 
 function _send(session::Session, sm::SerializedMessage, large::Bool)
     # The ready-check and the write/queue decision MUST be atomic w.r.t. the
@@ -544,7 +544,7 @@ function _send(session::Session, sm::SerializedMessage, large::Bool)
         # be packed never can, so it must fail here, for the caller to see, and
         # not wait in the queue. A queued one would never reach the browser, and
         # replaying it would take down the whole bundle around it.
-        bytes = serialize_binary(sm)
+        bytes = serialize_binary(session.connection, sm)
         if isready(session; throw=false)
             try
                 if large

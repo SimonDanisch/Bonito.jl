@@ -160,23 +160,36 @@ abstract type FrontendConnection end
 abstract type AbstractAssetServer end
 
 """
+    PackLayer
+
+One layer of a message being packed: the message itself, or a msgpack Extension
+open in it. It holds the bytes written last (`bytes`, reused between messages)
+after the `pieces` finished before them: copies of bytes written earlier, and
+large arrays of the message itself, which are not copied (see `real_unsafe_write`).
+"""
+struct PackLayer
+    bytes::IOBuffer
+    pieces::Vector{Array}
+end
+
+PackLayer() = PackLayer(IOBuffer(UInt8[]; sizehint=512, append=true), Array[])
+
+"""
     SessionIO <: IO
 
-Reusable scratch IO for streaming nested msgpack Extension payloads. Checked out
-of a [`PackIOPool`](@ref) for one top-level message, so only one task writes to
-it at a time (no per-IO lock / `in_use` guard needed).
+Reusable IO a message is packed with. Checked out of a [`PackIOPool`](@ref) for
+one top-level message, so only one task writes to it at a time (no per-IO lock /
+`in_use` guard needed).
 
-* `output` — destination IOBuffer (set per top-level pack).
-* `scratches` — per-depth reusable IOBuffers; reset (capacity preserved) via `reset_for_reuse!`.
-* `depth` — nesting depth; `0` → `output`, `>=1` → `scratches[depth]`.
+* `layers` — one [`PackLayer`](@ref) per nesting depth, reused between messages.
+* `depth` — nesting depth; writes go to `layers[depth + 1]`, `0` is the message.
 """
 mutable struct SessionIO <: IO
-    output::Union{Nothing, IOBuffer}
-    scratches::Vector{IOBuffer}
+    const layers::Vector{PackLayer}
     depth::Int
 end
 
-SessionIO() = SessionIO(nothing, IOBuffer[], 0)
+SessionIO() = SessionIO([PackLayer()], 0)
 
 """
     PackIOPool
@@ -211,6 +224,19 @@ end
 
 struct BinaryMessage
     bytes::Vector{UInt8}
+end
+
+"""
+    PackedMessage(sm::SerializedMessage)
+
+`sm` packed, in pieces: bytes that were copied while packing, and the large arrays
+of the message itself, which were not. So it is valid while those arrays stay as
+they are, and is written right away (`_send`). A connection that can send pieces
+takes it as it is (`serialize_binary(connection, sm)`); for all others it is put
+together once, `Vector{UInt8}(message)`.
+"""
+struct PackedMessage
+    pieces::Vector{Array}
 end
 
 @enum SessionStatus UNINITIALIZED RENDERED DISPLAYED OPEN CLOSED SOFT_CLOSED
