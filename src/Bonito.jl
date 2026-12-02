@@ -23,6 +23,7 @@ using LinearAlgebra
 using CodecZlib
 using RelocatableFolders: @path, Path, getroot
 using URIs
+using Preferences: @load_preference
 
 using Base: RefValue
 
@@ -91,6 +92,7 @@ export Observable, on, onany, bind_global
 export linkjs, evaljs, evaljs_value, onjs
 export NoServer, AssetFolder, HTTPAssetServer, DocumenterAssets
 export NoConnection, IJuliaConnection, PlutoConnection, WebSocketConnection
+export PageConnection, PageAssets, PageHost, serve_page
 export export_static, Routes, interactive_server
 export Card, Grid, FileInput, Dropdown, Styles, Col, Row
 export Labeled, StylableSlider, Centered

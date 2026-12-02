@@ -214,6 +214,24 @@ register_connection!(PlutoConnection) do
 end
 
 
+"""
+Whether the sessions of this Bonito are served to the page that hosts Julia by default
+([`PageConnection`](@ref)): the preference `page_connection`, which is read when Bonito
+is precompiled. The build of a WebAssembly module (Whisk.jl) sets it for the packages
+it compiles, so that their precompile workloads compile what a session of a page runs,
+and a session made in the module is one of its page.
+"""
+const SERVES_PAGE = @load_preference("page_connection", false)::Bool
+
+# last, so that it takes priority where it applies
+register_connection!(PageConnection) do
+    return SERVES_PAGE ? PageConnection() : nothing
+end
+
+register_asset_server!(PageAssets) do
+    return SERVES_PAGE ? PageAssets() : nothing
+end
+
 const COMPRESSION_ENABLED = RefValue{Bool}(false)
 
 default_compression() = COMPRESSION_ENABLED[]
