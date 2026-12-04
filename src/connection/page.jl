@@ -150,11 +150,54 @@ function serve_page(loaded, app::App, host::PageHost)
     return relay_page(session, host)
 end
 
-"Pass what the page of `host` sends to `session` until its messages end, and close the session."
+"""
+Whether `data`, a message of the page, only says what a value in the page is: it updates
+an observable that nothing of the app listens to. The answer to a question of Julia's
+([`evaljs_value`](@ref)) is such a message.
+"""
+function is_answer(session::Session, data::AbstractDict)
+    get(data, "msg_type", nothing) == UpdateObservable || return false
+    root = root_session(session)
+    entry = @lock deletion_lock(root) get(root.session_objects, data["id"], nothing)
+    observable = entry isa CachedEntry ? entry.object : entry
+    observable isa Observable || return false
+    # (Bonito's own listener, which tells the page of a change made in Julia, is on every observable the page has)
+    return all(((_, listener),) -> listener isa JSUpdateObservable, Observables.listeners(observable))
+end
+
+"""
+    relay_page(session, host)
+
+Pass what the page of `host` sends to `session` until its messages end, and close the
+session.
+
+The messages are handled one after the other, in the order they arrive, with one
+exception: what only answers a question of Julia's ([`is_answer`](@ref)) is taken at
+once. A handler of the app may wait for something that waits for such an answer: a
+figure whose frame holds the plots while it asks the page's GPU for something, and a
+slider's handler that changes one of them. Behind that handler the answer would never
+be read.
+"""
 function relay_page(session::Session{PageConnection}, host::PageHost)
-    for message in host.messages()
-        put!(session.inbox, message)
+    ordered = Channel{Any}(Inf)
+    handling = @async for data in ordered
+        try
+            process_message(session, data)
+        catch failure
+            # (as for a session that reads its own socket: the page's next message is still handled)
+            @warn "error while processing a message of the page" exception = (failure, catch_backtrace())
+        end
     end
+    for message in host.messages()
+        if isempty(message)
+            @warn "empty message received from the page"
+            continue
+        end
+        data = deserialize_binary(message, session.compression_enabled)
+        is_answer(session, data) ? process_message(session, data) : put!(ordered, data)
+    end
+    close(ordered)
+    wait(handling)
     close(session)
     return nothing
 end
