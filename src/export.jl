@@ -292,6 +292,9 @@ function create_session(connection, asset_server, session::Session)
         Found: $(typeof(connection)), $(typeof(asset_server))")
 end
 
+"Whether this connection supplies its own build for a static export."
+custom_static_export(connection) = false
+
 
 """
     export_static(html_file::Union{IO, String}, app::App)
@@ -305,6 +308,11 @@ function export_static(html_file::String, app::App;
         connection=nothing,
         session=nothing)
 
+    if custom_static_export(connection)
+        session === nothing && asset_server === nothing ||
+            throw(ArgumentError("the export connection creates its own sessions and asset server"))
+        return export_static(html_file, app, connection)
+    end
     # Create session if not provided, ignoring asset_server and connection when session is given
     actual_session = create_session(connection, asset_server, session)
     try
@@ -324,6 +332,8 @@ function export_static(html_io::IO, app::App;
         asset_server=nothing,
         connection=nothing,
         session=nothing)
+    custom_static_export(connection) &&
+        throw(ArgumentError("this export connection needs a destination directory"))
     # Create session if not provided, ignoring asset_server and connection when session is given
     actual_session = create_session(connection, asset_server, session)
     try
@@ -340,6 +350,10 @@ function export_static(html_io::IO, app::App;
 end
 
 function export_static(folder::String, routes::Routes; connection=nothing, asset_server=nothing)
+    if custom_static_export(connection)
+        asset_server === nothing || throw(ArgumentError("the export connection creates its own asset server"))
+        return export_static(folder, routes, connection)
+    end
     isdir(folder) || mkpath(folder)
 
     # Set defaults for routes export
