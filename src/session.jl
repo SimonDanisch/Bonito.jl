@@ -203,7 +203,11 @@ function free(session::Session)
         empty!(session.on_document_load)
         empty!(session.message_queue)
         # Registration and close share deletion_lock; closed sessions add no listeners.
-        foreach(off, session.deregister_callbacks)
+        # `on(session, session.on_close)` listeners stay: a detached sub-session fires
+        # on_close later in `close_subsession`, which clears them afterwards.
+        for listener in session.deregister_callbacks
+            listener.observable === session.on_close || off(listener)
+        end
         empty!(session.deregister_callbacks)
         session.status = CLOSED
         # Asset/CSS bookkeeping that accumulated across this session's lifetime.
