@@ -50,6 +50,7 @@ end
                 sub = Session(root)
                 map(x -> x + 1, sub, shared)
                 on(identity, sub, shared)
+                onany(identity, sub, shared)
                 Bonito.SerializedMessage(sub, shared)
                 Bonito.update_nocycle!(shared, 0, root)
                 close(sub)

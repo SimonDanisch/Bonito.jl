@@ -65,10 +65,46 @@ function update_nocycle!(obs::Observable, @nospecialize(value), session::Union{S
     return
 end
 
-# `on(f, session, obs)`, `onany`, `map!` and `map` with a session as owner register their
-# listeners with its lifetime, which `free(session)` closes
 Observables.lifetime(session::Session) = session.lifetime
-Observables.@lifetime_owner Session
+
+# Observables 0.5.6 takes the lifetime lock after inserting the listener.
+# Serialize the insertion with teardown and other registrations in this tree.
+Base.@nospecializeinfer function Observables.on(@nospecialize(f), session::Session, @nospecialize(x); priority::Int=0, update::Bool=false)
+    listener = lock(deletion_lock(session)) do
+        on(f, session.lifetime, x; priority)
+    end
+    update && f(listener.observable[])
+    return listener
+end
+
+Base.@nospecializeinfer function Observables.onany(@nospecialize(f), session::Session, @nospecialize(args...); priority::Int=0, update::Bool=false)
+    args = map(Observables.to_observable, args)
+    callback = Observables.OnAny(f, args)
+    listeners = lock(deletion_lock(session)) do
+        Observables.ObserverFunction[on(callback, session.lifetime, x; priority) for x in args if x isa AbstractObservable]
+    end
+    update && callback(nothing)
+    return listeners
+end
+
+Base.@nospecializeinfer function Base.map!(@nospecialize(f), session::Session, @nospecialize(result::AbstractObservable), @nospecialize(args...); priority::Int=0, update::Bool=true)
+    args = map(Observables.to_observable, args)
+    callback = Observables.MapCallback(f, result, args)
+    lock(deletion_lock(session)) do
+        for x in args
+            x isa AbstractObservable && on(callback, session.lifetime, x; priority)
+        end
+    end
+    update && callback(nothing)
+    return result
+end
+
+Base.@nospecializeinfer function Base.map(@nospecialize(f), session::Session, @nospecialize(arg1), @nospecialize(args...); ignore_equal_values=false, priority::Int=0)
+    arg1 = Observables.to_observable(arg1)::AbstractObservable
+    args = map(Observables.to_observable, args)
+    result = Observable(f(arg1[], map(Observables.to_value, args)...); ignore_equal_values)
+    return map!(f, session, result, arg1, args...; priority, update=false)
+end
 
 function jsrender(session::Session, obs::Observable)
     # display:contents makes this wrapper transparent to flex/grid layout —
