@@ -449,7 +449,9 @@ mutable struct Session{Connection <: FrontendConnection}
     # Integrations that treat the frontend as a cache of julia-side state
     # (e.g. WGLMakie) use this to re-synchronize on reconnect.
     on_open::Observable{Bool}
-    deregister_callbacks::Vector{Observables.ObserverFunction}
+    # Owns the listeners `on(f, session, obs)` and friends register; closed by `free`.
+    # Shares the root's `deletion_lock`, so registering and closing are atomic.
+    lifetime::Observables.ObservableLifetime
     session_objects::Dict{String, Any}
     # Per-session message filter — `_send` consults this to drop outgoing
     # messages when the export pipeline is recording state.
@@ -553,7 +555,7 @@ function Base.propertynames(s::Session, private::Bool=false)
     direct = (
         :parent_or_root, :parent, :status, :closing_time, :children, :id,
         :asset_server, :message_queue, :on_document_load, :connection_ready,
-        :on_connection_ready, :init_error, :on_close, :on_open, :deregister_callbacks,
+        :on_connection_ready, :init_error, :on_close, :on_open, :lifetime,
         :session_objects, :ignore_message, :imports,
         :global_stylesheets, :title, :current_app, :io_context, :stylesheets,
     )
@@ -608,7 +610,6 @@ function Session(connection::Connection=default_connection();
                  js_comm=Observable{Union{Nothing, Dict{String, Any}}}(nothing),
                  on_close=Observable(false),
                  on_open=Observable(false),
-                 deregister_callbacks=Observables.ObserverFunction[],
                  session_objects=Dict{String, Any}(),
                  imports=OrderedSet{Asset}(),
                  title="Bonito App",
@@ -620,13 +621,14 @@ function Session(connection::Connection=default_connection();
     # inbox without limit, pinning memory and spawning unbounded work. A
     # bounded buffer applies backpressure to the WS read loop's `put!` instead.
     inbox = Channel{Vector{UInt8}}(n_inbox)
+    root_lock = Base.ReentrantLock()
     root_state = RootSession{Connection}(
         connection,
         inbox,
         js_comm,
         Threads.Atomic{Int}(0),
         compression_enabled,
-        Base.ReentrantLock(),
+        root_lock,
         Threads.threadid(),
         Dict{Symbol, Any}(),
         false,                                          # closing
@@ -649,7 +651,7 @@ function Session(connection::Connection=default_connection();
         init_error,
         on_close,
         on_open,
-        deregister_callbacks,
+        Observables.ObservableLifetime(; lock = root_lock),
         session_objects,
         ignore_message,
         imports,
@@ -717,7 +719,7 @@ function Session(parent_session::Session{Connection};
             Ref{Union{Nothing, Exception}}(nothing),         # init_error
             Observable(false),                               # on_close
             Observable(false),                               # on_open
-            Observables.ObserverFunction[],                  # deregister_callbacks
+            Observables.ObservableLifetime(; lock = deletion_lock(root)), # lifetime
             Dict{String, Any}(),                             # session_objects
             RefValue{Function}(x -> false),                  # ignore_message
             OrderedSet{Asset}(),                             # imports
