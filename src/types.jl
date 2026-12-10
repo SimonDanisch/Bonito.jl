@@ -532,6 +532,10 @@ function Base.getproperty(s::Session, f::Symbol)
     if f === :parent
         return parent(s)
     end
+    if f === :deregister_callbacks
+        # Older WGLMakie versions read and append to this vector.
+        return getfield(s, :lifetime).listeners
+    end
     if f in ROOT_ONLY_FIELDS
         return getfield(root_data(s), f)
     end
@@ -555,7 +559,7 @@ function Base.propertynames(s::Session, private::Bool=false)
     direct = (
         :parent_or_root, :parent, :status, :closing_time, :children, :id,
         :asset_server, :message_queue, :on_document_load, :connection_ready,
-        :on_connection_ready, :init_error, :on_close, :on_open, :lifetime,
+        :on_connection_ready, :init_error, :on_close, :on_open, :lifetime, :deregister_callbacks,
         :session_objects, :ignore_message, :imports,
         :global_stylesheets, :title, :current_app, :io_context, :stylesheets,
     )
