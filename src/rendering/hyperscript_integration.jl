@@ -90,7 +90,7 @@ function flatten_child!(kids::Vector{Any}, child::Union{Base.Generator,Tuple,Abs
     return kids
 end
 
-"The attribute name of each keyword, as Hyperscript normalizes it for HTML and SVG; `nothing` for one with spaces."
+# The normalized HTML or SVG attribute name of each keyword. Names with spaces map to nothing.
 const ATTRIBUTE_NAMES = Dict{Symbol,Union{Nothing,String}}()
 const ATTRIBUTE_NAMES_LOCK = ReentrantLock()
 
@@ -106,15 +106,9 @@ Base.@nospecializeinfer m(tag::AbstractString, @nospecialize(args...); @nospecia
 Base.@nospecializeinfer m(ctx::Hyperscript.Context, tag::AbstractString, @nospecialize(args...); @nospecialize(kw...)) =
     build_node(ctx, String(ctx isa Hyperscript.HTMLSVG ? strip(tag) : tag), args, kw)
 
-"""
-    @node_function name tag context
-
-Define the DOM function `name(children...; attributes...)`, the node `tag` of `context`.
-Its keyword method is written as Julia's lowering of keywords calls it (`Core.kwcall`),
-so that the attributes reach `build_node` as the named tuple they are: lowered from
-`name(args...; kw...)` the method makes a `Base.Pairs` of them, whose type it has to
-make at run time, for every node, as it is compiled for any keywords.
-"""
+# Define name(children...; attributes...) to build a node with the given tag and context.
+# The Core.kwcall method passes the NamedTuple straight to build_node, saving the
+# Base.Pairs construction that Julia normally generates for a keyword splat.
 macro node_function(name, tag, context)
     return esc(quote
         Base.@nospecializeinfer $name(@nospecialize(args...)) = build_node($context, $tag, args, (;))

@@ -44,19 +44,25 @@ IdleCollector(; idle::Real = 0.5, limit::Integer = 256 * 2^20) =
     IdleCollector(Float64(idle), Int(limit), nothing, Base.gc_live_bytes(), true)
 
 function start!(collector::IdleCollector)
-    collector.automatic = ccall(:jl_gc_enable_auto_full_collection, Cint, (Cint,), 0) != 0
+    # The full-collection switch is available starting with Julia 1.12.
+    @static if VERSION >= v"1.12"
+        collector.automatic = ccall(:jl_gc_enable_auto_full_collection, Cint, (Cint,), 0) != 0
+    end
     return collector
 end
 
 function Base.close(collector::IdleCollector)
     collector.timer === nothing || close(collector.timer)
     collector.timer = nothing
-    ccall(:jl_gc_enable_auto_full_collection, Cint, (Cint,), collector.automatic)
+    @static if VERSION >= v"1.12"
+        ccall(:jl_gc_enable_auto_full_collection, Cint, (Cint,), collector.automatic)
+    end
     return nothing
 end
 
 "After an event: collect fully at once if the heap grew by the limit, else when the page is idle."
 function handled!(collector::IdleCollector)
+    VERSION < v"1.12" && return nothing
     collector.timer === nothing || close(collector.timer)
     collector.timer = nothing
     if Base.gc_live_bytes() - collector.live > collector.limit
@@ -75,20 +81,17 @@ function collect!(collector::IdleCollector)
     return nothing
 end
 
-"""
-The operations on the page's DOM, as a `WasmDOM` sends them (js_dependencies/WasmDOM.js has
-the same numbers). Each is its number and its operands: node handles and numbers, and text
-as the address and the length of its bytes.
-
-    ELEMENT node tag          TEXTNODE node text
-    SETTEXT node text         SETATTRIBUTE node name value
-    SETFLAG node name on      SETPROPERTY node name value
-    APPEND parent node        INSERTAFTER parent node after (0: first)
-    REMOVE node               CLEAR node
-    RELEASE count nodes...    LISTEN node event listener what stop (see `PageListener`)
-    MOUNT node                STYLE 0 rules (CSS for the page's head)
-    ADDCLASS node class
-"""
+# The operations on the page's DOM use the same numbers as js_dependencies/WasmDOM.js.
+# Each operation number is followed by its operands. Text is sent as a byte address and length.
+#
+#   ELEMENT node tag          TEXTNODE node text
+#   SETTEXT node text         SETATTRIBUTE node name value
+#   SETFLAG node name on      SETPROPERTY node name value
+#   APPEND parent node        INSERTAFTER parent node after (0: first)
+#   REMOVE node               CLEAR node
+#   RELEASE count nodes...    LISTEN node event listener what stop (see PageListener)
+#   MOUNT node                STYLE 0 rules (CSS for the page's head)
+#   ADDCLASS node class
 module DOMOperation
 @enum Operation::Int32 begin
     ELEMENT = 1

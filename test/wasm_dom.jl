@@ -139,12 +139,12 @@ end
     page = MockPage()
     count = Observable(0)
     rows = Observable([1, 2, 3])
-    struct Row
+    struct MockRow
         id::Int
         label::Observable{String}
     end
-    labels = Dict(i => Row(i, Observable("row $i")) for i in 1:5)
-    Bonito.jsrender(session::Bonito.Session, row::Row) =
+    labels = Dict(i => MockRow(i, Observable("row $i")) for i in 1:5)
+    Bonito.jsrender(session::Bonito.Session, row::MockRow) =
         Bonito.jsrender(session, DOM.tr(DOM.td(string(row.id)), DOM.td(row.label)))
     items = map(ids -> [labels[i] for i in ids], rows)
     clicked = Ref{Any}(:none)
