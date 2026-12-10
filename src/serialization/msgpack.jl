@@ -112,16 +112,11 @@ end
 # ── SessionIO forwarding + pack_extension! API ─────────────────────────────
 #
 # SessionIO is defined in types.jl. Here we wire it up as a writable IO that
-# routes through a stack of reusable layers — so nested msgpack Extension
-# payloads can be packed without allocating an IOBuffer per layer, and large
-# arrays are not copied into the message at all.
+# routes through a stack of reusable scratch buffers — so nested msgpack
+# Extension payloads can be packed without allocating an IOBuffer per layer.
 
-@inline current_layer(s::SessionIO) = @inbounds s.layers[s.depth + 1]
-@inline current_buffer(s::SessionIO) = current_layer(s).bytes
-
-# Arrays of at least this many bytes are pieces of a message of their own; so are
-# the bytes of a layer that has grown to it when its extension is closed.
-const PIECE_SIZE = 2^16
+@inline current_buffer(s::SessionIO) =
+    s.depth == 0 ? (s.output::IOBuffer) : @inbounds s.scratches[s.depth]
 
 # Only override the two write methods that the rest of Julia's IO machinery
 # funnels through: a direct byte write and the bulk unsafe_write. Real / String /
@@ -130,42 +125,9 @@ const PIECE_SIZE = 2^16
 # etc.).
 @inline Base.write(s::SessionIO, x::UInt8) = write(current_buffer(s), x)
 @inline Base.unsafe_write(s::SessionIO, p::Ptr{UInt8}, n::UInt) = unsafe_write(current_buffer(s), p, n)
-# Typed-array fast paths in this module's `pack_type` overrides call
-# `real_unsafe_write` directly on the IO: a small array is copied into the active
-# layer, a large one becomes a piece of the message, not copied.
-function real_unsafe_write(s::SessionIO, data::Array)
-    sizeof(data) < PIECE_SIZE && return real_unsafe_write(current_buffer(s), data)
-    layer = current_layer(s)
-    cut!(layer)
-    push!(layer.pieces, data)
-    return sizeof(data)
-end
-
-"The bytes written to `layer` since its last piece become a piece of their own."
-function cut!(layer::PackLayer)
-    bytes = layer.bytes
-    bytes.size == 0 && return nothing
-    piece = Vector{UInt8}(undef, bytes.size)
-    GC.@preserve bytes unsafe_copyto!(pointer(piece), pointer(bytes.data), bytes.size)
-    push!(layer.pieces, piece)
-    reset_for_reuse!(bytes)
-    return nothing
-end
-
-Base.sizeof(layer::PackLayer) = layer.bytes.size + sum(sizeof, layer.pieces; init=0)
-
-"""
-    take!(s::SessionIO) -> Vector{Array}
-
-The pieces of the message packed with `s`, in order; `s` is empty afterwards.
-"""
-function Base.take!(s::SessionIO)
-    layer = s.layers[1]
-    cut!(layer)
-    pieces = copy(layer.pieces)
-    empty!(layer.pieces)
-    return pieces
-end
+# Typed-array fast paths in this module's `pack_type` overrides (line 36 below)
+# call `real_unsafe_write` directly on the IO; forward to the active buffer.
+@inline real_unsafe_write(s::SessionIO, data::Array) = real_unsafe_write(current_buffer(s), data)
 
 @inline function reset_for_reuse!(io::IOBuffer)
     # Reset position without dropping the backing buffer, so the next message
@@ -182,10 +144,10 @@ const MAX_SCRATCH_REUSE = 2^20  # 1 MiB
 
 function trim_scratches!(s::SessionIO; maxsize=MAX_SCRATCH_REUSE)
     # An IOBuffer's backing is a fixed-size Memory (no in-place resize), so swap
-    # any layer whose buffer a big message grew past the cap for a fresh small one.
-    # Layers under the cap are left untouched and keep getting reused.
-    map!(s.layers, s.layers) do layer
-        length(layer.bytes.data) > maxsize ? PackLayer() : layer
+    # any buffer a big message grew past the cap for a fresh small one. Buffers
+    # under the cap are left untouched and keep getting reused.
+    map!(s.scratches, s.scratches) do scratch
+        length(scratch.data) > maxsize ? IOBuffer(UInt8[]; sizehint=512, append=true) : scratch
     end
     return nothing
 end
@@ -201,11 +163,11 @@ end
 # Reset + trim, then return to the pool. Always called (even on a pack error) so
 # the next acquire gets a clean IO.
 function release_pack_io!(pool::PackIOPool, s::SessionIO)
+    s.output = nothing
     s.depth = 0
     trim_scratches!(s)                # swap out any oversized buffers
-    for layer in s.layers             # reset the rest for reuse
-        reset_for_reuse!(layer.bytes)
-        empty!(layer.pieces)          # (left over by a pack that threw)
+    for scratch in s.scratches        # reset the rest for reuse
+        reset_for_reuse!(scratch)
     end
     @lock pool.lock begin
         push!(pool.free, s)
@@ -216,34 +178,31 @@ end
 """
     pack_extension!(f, s::SessionIO, tag::Int8)
 
-Open a nested-extension scope: moves to the next layer of `s`, runs `f()` (which
-writes the payload via `pack(s, ...)` / `write(s, ...)`), then emits
-`[ext_header(tag, payload_size), payload]` to the layer below. A small payload is
-copied there; one with pieces, or grown to `PIECE_SIZE`, is handed on as pieces.
+Open a nested-extension scope: pushes a fresh scratch IOBuffer onto `s`'s stack,
+runs `f()` (which writes the payload via `pack(s, ...)` / `write(s, ...)`), then
+emits `[ext_header(tag, payload_size), payload_bytes]` to the layer below.
 
 No try/finally — on error, `release_pack_io!` resets the SessionIO before it
 returns to the pool.
 """
 function pack_extension!(f, s::SessionIO, tag::Int8)
     s.depth += 1
-    # Grow the layer stack lazily.
-    s.depth < length(s.layers) || push!(s.layers, PackLayer())
-    inner = current_layer(s)
+    if s.depth > length(s.scratches)
+        # Grow scratch stack lazily. Sizehint matches typical inner-extension
+        # payloads (cache and data sections of a small Bonito message).
+        push!(s.scratches, IOBuffer(UInt8[]; sizehint=512, append=true))
+    end
+    scratch = @inbounds s.scratches[s.depth]
     f()
+    payload_size = scratch.size
     # Pop FIRST so write_extension_header writes into the parent layer.
     s.depth -= 1
-    outer = current_layer(s)
-    MsgPack.write_extension_header(outer.bytes, sizeof(inner), tag)
-    payload = inner.bytes
-    if isempty(inner.pieces) && payload.size < PIECE_SIZE
-        GC.@preserve payload unsafe_write(outer.bytes, pointer(payload.data), UInt(payload.size))
-        reset_for_reuse!(payload)
-    else
-        cut!(outer)
-        cut!(inner)
-        append!(outer.pieces, inner.pieces)
-        empty!(inner.pieces)
+    parent = current_buffer(s)
+    MsgPack.write_extension_header(parent, payload_size, tag)
+    if payload_size > 0
+        GC.@preserve scratch unsafe_write(parent, pointer(scratch.data), UInt(payload_size))
     end
+    reset_for_reuse!(scratch)
     return nothing
 end
 
@@ -271,9 +230,8 @@ end
 # SessionIO so the stream-pack logic above applies uniformly.
 function MsgPack.pack_type(io, ::MsgPack.ExtensionType, x::SessionCache)
     s = SessionIO()
+    s.output = io
     MsgPack.pack_type(s, MsgPack.ExtensionType(), x)
-    write(io, PackedMessage(take!(s)))
-    return nothing
 end
 
 MsgPack.msgpack_type(::Type{BinaryMessage}) = MsgPack.ExtensionType()
@@ -303,38 +261,21 @@ function write_serialized_message_payload!(io::SessionIO, x::SerializedMessage)
     return nothing
 end
 
-# Packing checks a SessionIO out of the tree's pool for this message; a re-entrant
-# pack (e.g. a nested SerializedMessage) gets a different one, so it can't corrupt
-# our stream — no per-IO lock or in_use guard needed.
-function PackedMessage(x::SerializedMessage)
+# Top-level entry: `io` is the IOBuffer MsgPack.pack(sm) handed us. Check a
+# SessionIO out of the tree's pool for this message; a re-entrant pack (e.g. a
+# nested SerializedMessage via `to_msgpack(::JSCode)`) gets a different one, so
+# it can't corrupt our stream — no per-IO lock or in_use guard needed.
+function MsgPack.pack_type(io::IOBuffer, ::MsgPack.ExtensionType, x::SerializedMessage)
     s = acquire_pack_io!(x.pack_pool)
+    s.output = io
+    s.depth = 0
     try
         pack_extension!(s, SERIALIZED_MESSAGE_TAG) do
             write_serialized_message_payload!(s, x)
         end
-        return PackedMessage(take!(s))
     finally
         release_pack_io!(x.pack_pool, s)
     end
-end
-
-Base.sizeof(message::PackedMessage) = sum(sizeof, message.pieces; init=0)
-
-Base.write(io::IO, message::PackedMessage) = sum(piece -> write(io, piece), message.pieces; init=0)
-
-function Base.Vector{UInt8}(message::PackedMessage)
-    bytes = Vector{UInt8}(undef, sizeof(message))
-    at = 1
-    for piece in message.pieces
-        GC.@preserve piece bytes unsafe_copyto!(pointer(bytes, at), Ptr{UInt8}(pointer(piece)), sizeof(piece))
-        at += sizeof(piece)
-    end
-    return bytes
-end
-
-# Top-level entry: `io` is the IOBuffer MsgPack.pack(sm) handed us.
-function MsgPack.pack_type(io::IOBuffer, ::MsgPack.ExtensionType, x::SerializedMessage)
-    write(io, PackedMessage(x))
     return nothing
 end
 
@@ -344,32 +285,6 @@ function MsgPack.pack_type(io::SessionIO, ::MsgPack.ExtensionType, x::Serialized
     pack_extension!(io, SERIALIZED_MESSAGE_TAG) do
         write_serialized_message_payload!(io, x)
     end
-    return nothing
-end
-
-# Within a message, the extensions that hold other values are packed into the
-# message's own layers (the `to_msgpack` methods above pack them into bytes of their
-# own), so that the arrays in them stay pieces of the message.
-function MsgPack.pack_type(io::SessionIO, ::MsgPack.ExtensionType, x::SerializedJSCode)
-    pack_extension!(() -> pack(io, [x.interpolated_objects, x.source, x.julia_file]), io, JSCODE_TAG)
-end
-function MsgPack.pack_type(io::SessionIO, ::MsgPack.ExtensionType, x::SerializedObservable)
-    pack_extension!(() -> pack(io, [x.id, x.value]), io, OBSERVABLE_TAG)
-end
-function MsgPack.pack_type(io::SessionIO, ::MsgPack.ExtensionType, x::Observable)
-    pack_extension!(() -> pack(io, [x.id, x[]]), io, OBSERVABLE_TAG)
-end
-function MsgPack.pack_type(io::SessionIO, ::MsgPack.ExtensionType, x::SerializedNode)
-    pack_extension!(() -> pack(io, [x.tag, x.children, x.attributes]), io, DOM_NODE_TAG)
-end
-function MsgPack.pack_type(io::SessionIO, ::MsgPack.ExtensionType, x::BinaryMessage)
-    MsgPack.write_extension_header(io, sizeof(x.bytes), SERIALIZED_MESSAGE_TAG)
-    real_unsafe_write(io, x.bytes)
-    return nothing
-end
-function MsgPack.pack_type(io::SessionIO, ::MsgPack.ExtensionType, x::MsgPack.Extension)
-    MsgPack.write_extension_header(io, sizeof(x.data), x.type)
-    real_unsafe_write(io, x.data)
     return nothing
 end
 

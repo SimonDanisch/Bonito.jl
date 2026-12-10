@@ -169,6 +169,7 @@ record_states(session, DOM.div(s, c, combined))  # combined won't update
 ```
 """
 function record_states(session::Session, dom::Hyperscript.Node)
+    get_metadata(session, :wasm_export_preview, false) && return jsrender(session, dom)
     widgets, post_notify = extract_widgets(dom)
     rendered = jsrender(session, dom)
     # We'll mess with the message_queue to record the statemap
@@ -292,99 +293,84 @@ function create_session(connection, asset_server, session::Session)
         Found: $(typeof(connection)), $(typeof(asset_server))")
 end
 
-"Whether this connection supplies its own build for a static export."
-custom_static_export(connection) = false
-
+create_session(connection::WasmConnection, ::Nothing, ::Nothing) = wasm_page_session(connection)
 
 """
     export_static(html_file::Union{IO, String}, app::App)
     export_static(folder::String, routes::Routes)
 
-Exports the app defined by `app` with all its assets a single HTML file.
-Or exports all routes defined by `routes` to `folder`.
+Export an app with its assets, or all routes to `folder`. Dispatch on the
+session after creating it so a connection can supply its own export.
+For a Wasm export, `precompile_workload` names a function from the app's source
+that receives the recording session after the default widget workload.
 """
-function export_static(html_file::String, app::App;
-        asset_server=nothing,
-        connection=nothing,
-        session=nothing)
-
-    if custom_static_export(connection)
-        session === nothing && asset_server === nothing ||
-            throw(ArgumentError("the export connection creates its own sessions and asset server"))
-        return export_static(html_file, app, connection)
-    end
-    # Create session if not provided, ignoring asset_server and connection when session is given
+function export_static(destination::Union{String,IO}, app::App;
+                       asset_server=nothing, connection=nothing, session=nothing,
+                       precompile_workload=nothing)
     actual_session = create_session(connection, asset_server, session)
     try
-        open(html_file, "w") do io
-            export_static(io, app; session=actual_session)
+        if precompile_workload !== nothing
+            return export_static(actual_session, destination, app; precompile_workload)
         end
+        return export_static(actual_session, destination, app)
     finally
-        # Only close session if we created it ourselves
-        if session === nothing
-            close(actual_session)
-        end
+        session === nothing && close(actual_session)
     end
-    return actual_session
 end
 
-function export_static(html_io::IO, app::App;
-        asset_server=nothing,
-        connection=nothing,
-        session=nothing)
-    custom_static_export(connection) &&
-        throw(ArgumentError("this export connection needs a destination directory"))
-    # Create session if not provided, ignoring asset_server and connection when session is given
-    actual_session = create_session(connection, asset_server, session)
+function export_static(session::Session, html_file::String, app::App; precompile_workload=nothing)
+    precompile_workload === nothing || throw(ArgumentError("precompile_workload requires a Wasm export"))
+    return open(html_file, "w") do io
+        export_static(session, io, app)
+    end
+end
+
+function export_static(session::Session, html_io::IO, app::App; precompile_workload=nothing)
+    precompile_workload === nothing || throw(ArgumentError("precompile_workload requires a Wasm export"))
+    session.title = app.title
+    page_html(html_io, session, app)
+    return session
+end
+
+export_asset_server(connection, folder) = AssetFolder(folder, "")
+export_asset_server(::WasmConnection, folder) = nothing
+
+function export_static(folder::String, routes::Routes; connection=nothing, asset_server=nothing,
+                       precompile_workload=nothing)
+    assets = isnothing(asset_server) ? export_asset_server(connection, folder) : asset_server
+    session = create_session(connection, assets, nothing)
     try
-        actual_session.title = app.title
-        page_html(html_io, actual_session, app)
-    finally
-        # Only close session if we created it ourselves and there's an error
-        if session === nothing
-            close(actual_session)
+        if precompile_workload !== nothing
+            return export_static(session, folder, routes; precompile_workload)
         end
+        return export_static(session, folder, routes)
+    finally
+        close(session)
     end
-
-    return actual_session
 end
 
-function export_static(folder::String, routes::Routes; connection=nothing, asset_server=nothing)
-    if custom_static_export(connection)
-        asset_server === nothing || throw(ArgumentError("the export connection creates its own asset server"))
-        return export_static(folder, routes, connection)
-    end
-    isdir(folder) || mkpath(folder)
-
-    # Set defaults for routes export
-    actual_connection = connection === nothing ? NoConnection() : connection
-    actual_asset_server = asset_server === nothing ? AssetFolder(folder, "") : asset_server
-
+function export_static(session::Session, folder::String, routes::Routes; precompile_workload=nothing)
+    precompile_workload === nothing || throw(ArgumentError("precompile_workload requires a Wasm export"))
+    mkpath(folder)
+    assets = session.asset_server
     for (route, app) in routes.routes
         startswith(route, "/") && (route = route[2:end])
         dir = joinpath(folder, route)
         html_file = normpath(joinpath(dir, "index.html"))
-        isdir(dirname(html_file)) || mkpath(dirname(html_file))
-
+        mkpath(dirname(html_file))
         try
-            # Update asset server directory if it's an AssetFolder
-            if actual_asset_server isa AssetFolder
-                actual_asset_server.current_dir = dir
+            if assets isa AssetFolder
+                assets.current_dir = dir
             end
-
-            # Create session for this route
-            route_session = Session(actual_connection; asset_server=actual_asset_server)
-            # We pass `session=...`, so the inner `export_static` won't
-            # close it for us — close it here, otherwise every route leaks a
-            # Session (and its listeners) for the life of the process.
+            route_session = Session(connection(session); asset_server=assets)
             try
-                export_static(html_file, app; session=route_session)
+                export_static(route_session, html_file, app)
             finally
                 close(route_session)
             end
         catch e
-            @error "Failed to export route $route" exception=(e, Base.catch_backtrace())
-            continue
+            @error "Failed to export route $route" exception=(e, catch_backtrace())
         end
     end
+    return nothing
 end

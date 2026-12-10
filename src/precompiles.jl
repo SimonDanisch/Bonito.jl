@@ -6,7 +6,7 @@ that stands where the page's JavaScript is. `frontend[observable] = payload` sen
 that JavaScript sends when it sets `observable`.
 
 `transport` is what carries its messages: the websocket of a served app, or the channel
-in which the messages of a hosting page arrive ([`PageConnection`](@ref)). `sessions`
+in which the messages of a hosting page arrive ([`WasmConnection`](@ref)). `sessions`
 are those whose objects the page knows, the app's own first.
 """
 struct WorkloadFrontend{T}
@@ -14,13 +14,13 @@ struct WorkloadFrontend{T}
     sessions::Vector{Session}
 end
 
-send_message(frontend::WorkloadFrontend{<:HTTP.WebSockets.WebSocket}, message::Dict{String, Any}) =
+Sockets.send(frontend::WorkloadFrontend{<:HTTP.WebSockets.WebSocket}, message::Dict{String, Any}) =
     HTTP.WebSockets.send(frontend.transport, MsgPack.pack(message))
-send_message(frontend::WorkloadFrontend{Channel{Vector{UInt8}}}, message::Dict{String, Any}) =
+Sockets.send(frontend::WorkloadFrontend{Channel{Vector{UInt8}}}, message::Dict{String, Any}) =
     put!(frontend.transport, MsgPack.pack(message))
 
 "What the page sends when it has loaded `session`: the session then sends what it queued."
-announce(frontend::WorkloadFrontend, session::Session) = send_message(frontend, Dict{String, Any}(
+announce(frontend::WorkloadFrontend, session::Session) = send(frontend, Dict{String, Any}(
     "msg_type" => JSDoneLoading,
     "exception" => "nothing",
     "session" => session.id,
@@ -40,7 +40,7 @@ end
 function Base.setindex!(frontend::WorkloadFrontend, payload, observable::Observable)
     key = registered_key(frontend, observable)
     isnothing(key) && error("the page does not have this observable: no session of the workload sent it")
-    send_message(frontend, Dict{String, Any}("msg_type" => UpdateObservable, "id" => key, "payload" => payload))
+    send(frontend, Dict{String, Any}("msg_type" => UpdateObservable, "id" => key, "payload" => payload))
     return payload
 end
 
@@ -61,7 +61,7 @@ the listener/stream-handler/websocket-decoder task bodies.
 
 How the app is served is that of the sessions this Bonito makes by default: on a
 loopback server (page request, one asset request, a websocket client), or, where
-sessions are served to the page that hosts Julia ([`PageConnection`](@ref)), to a page
+sessions are served to the page that hosts Julia ([`WasmConnection`](@ref)), to a page
 that is not there. The same workload so compiles what either kind of session runs.
 
 `updates` are `observable => payload` pairs sent as frontend observable
@@ -75,20 +75,33 @@ with the package whose workload serves it.
 that part itself, in the order its page does (`frontend[observable] = payload`, see
 [`WorkloadFrontend`](@ref)), and may wait for what the session answers in between.
 """
-function serve_workload(app::App; updates = Pair{Observable, Any}[])
+function serve_workload(app::App; updates = Pair{Observable, Any}[], precompile_workload = nothing)
+    connection = SERVES_WASM ? WasmConnection : WebSocketConnection
+    return serve_widget_workload(app, connection; updates, precompile_workload)
+end
+
+function serve_widget_workload(app::App, connection; updates = Pair{Observable, Any}[], precompile_workload)
     widgets = Any[]
-    return serve_workload(noting_widgets(app, widgets)) do frontend
+    return serve_workload(connection, noting_widgets(app, widgets)) do frontend
         for (observable, payload) in updates
             isnothing(registered_key(frontend, observable)) || (frontend[observable] = payload)
         end
-        isempty(updates) || return
-        # what a page shows first, then what its reader does with the widgets: a figure
-        # that is there takes part in what a widget changes
-        foreach(play -> play(frontend), PAGE_PLAYERS)
-        foreach(widget -> operate(frontend, widget), widgets)
-        return
+        if isempty(updates)
+            # Mount figures before exercising the widgets that change them.
+            foreach(play -> play(frontend), PAGE_PLAYERS)
+            foreach(widget -> operate(frontend, widget), widgets)
+        end
+        if precompile_workload !== nothing
+            session = first(frontend.sessions)
+            set_metadata!(session, :precompile_frontend, frontend)
+            precompile_workload(session)
+        end
+        return nothing
     end
 end
+
+serve_workload(app::App, ::WebWorker, js; precompile_workload = nothing) =
+    serve_widget_workload(app, WasmConnection; precompile_workload)
 
 """
 The functions that play, in a workload, the part of the JavaScript of what packages
@@ -120,13 +133,19 @@ is_operated(::Button) = true
 "`app` with a handler that also notes what a reader operates in the page it returns, in `widgets`."
 function noting_widgets(app::App, widgets::Vector{Any})
     return App(; app.title, app.indicator, app.loading_page, app.favicon) do session, target
+        set_metadata!(session, :precompile_widgets, widgets)
         dom = app.handler(session, target)
-        walk_dom(dom) do x
-            is_operated(x) && !any(widget -> widget === x, widgets) && push!(widgets, x)
-            return
-        end
+        note_widgets!(widgets, dom)
         return dom
     end
+end
+
+function note_widgets!(widgets::Vector{Any}, dom)
+    walk_dom(dom) do x
+        is_operated(x) && !any(widget -> widget === x, widgets) && push!(widgets, x)
+        return nothing
+    end
+    return nothing
 end
 
 "At most `places` of `values`, spread over all of them."
@@ -167,7 +186,7 @@ function operate(frontend::WorkloadFrontend, widget)
     return
 end
 
-serve_workload(play, app::App) = serve_workload(play, SERVES_PAGE ? PageConnection : WebSocketConnection, app)
+serve_workload(play, app::App) = serve_workload(play, SERVES_WASM ? WasmConnection : WebSocketConnection, app)
 
 """
 The `evaljs_value` round trip of a workload: compiles the evaljs/wait/fetch path. The
@@ -231,11 +250,11 @@ end
 
 # To a page that is not there: nothing is bound and nothing can be refused, so what
 # fails here is a failure of the workload.
-function serve_workload(play, ::Type{PageConnection}, app::App)
+function serve_workload(play, ::Type{WasmConnection}, app::App)
     messages = Channel{Vector{UInt8}}(Inf)
-    host = PageHost(Returns(nothing), Returns(messages), (bytes, mime) -> "about:blank")
-    session = page_session(app, host)
-    relaying = @async relay_page(session, host)
+    host = OfflineWasmHost(messages, nothing)
+    session = wasm_session(app, host)
+    relaying = @async relay(session, messages)
     try
         frontend = WorkloadFrontend(messages, Session[session])
         announce(frontend, session)

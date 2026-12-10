@@ -60,6 +60,10 @@ include("asset-serving/asset-serving.jl")
 # `Session`, `dom_in_js`, and `jsrender` — all of which are loaded by now.
 include("rendering/keyed_list.jl")
 include("connection/connection.jl")
+# what the page does, compiled for where the page's code runs (`WebWorker`, defined with the
+# connections, is one of those places), and how Julia renders the page on its own thread
+include("rendering/callback.jl")
+include("connection/wasm_render.jl")
 include("registry.jl")
 
 using JSON
@@ -81,7 +85,7 @@ include("documenter.jl")
 
 # Core functionality
 export Page, Session, App, DOM, SVG, @js_str, ES6Module, Asset, CSS, LoadingPage
-export KeyedList
+export KeyedList, Callback
 # Public but unexported: the bundle is regenerated automatically (see `rebundle!`),
 # so this is only needed for programmatic cache invalidation.
 public rebundle!
@@ -92,7 +96,10 @@ export Observable, on, onany, bind_global
 export linkjs, evaljs, evaljs_value, onjs
 export NoServer, AssetFolder, HTTPAssetServer, DocumenterAssets
 export NoConnection, IJuliaConnection, PlutoConnection, WebSocketConnection
-export PageConnection, PageAssets, PageHost, serve_page
+export WasmConnection, WasmAssetServer, WasmHost
+public WasmRunner, WebWorker, MainThread
+public JSCallback, compile_js_callback, Notify, StopPropagation, SetText
+public EventValue, TargetValue, TargetChecked, TargetNumber, TargetIndex, TargetFiles
 export export_static, Routes, interactive_server
 export Card, Grid, FileInput, Dropdown, Styles, Col, Row
 export Labeled, StylableSlider, Centered

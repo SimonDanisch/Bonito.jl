@@ -102,7 +102,9 @@ end
     return obs
 end
 
-function jsrender(session::Session, obs::Observable)
+jsrender(session::Session, obs::Observable) = render_observable(dom_renderer(connection(session)), session, obs)
+
+function render_observable(::Nothing, session::Session, obs::Observable)
     # display:contents makes this wrapper transparent to flex/grid layout —
     # the rendered content effectively becomes a child of the user's container.
     # The element still exists in the DOM tree (Bonito uses it as the swap
@@ -157,7 +159,7 @@ function jsrender(session::Session, obs::Observable)
 end
 
 # Fast path for simple types
-function jsrender(session::Session, obs::Observable{T}) where {T <: Union{Number, String, Symbol}}
+function render_observable(::Nothing, session::Session, obs::Observable{T}) where {T <: Union{Number, String, Symbol}}
     root_node = DOM.span(string(obs[]))
     obs_js = map(string, session, obs)
     onjs(
@@ -171,7 +173,7 @@ function jsrender(session::Session, obs::Observable{T}) where {T <: Union{Number
 end
 
 
-function jsrender(session::Session, obs::Observable{<:HTML})
+function render_observable(::Nothing, session::Session, obs::Observable{<:HTML})
     root_node = DOM.span(obs[])
     onjs(
         session,
