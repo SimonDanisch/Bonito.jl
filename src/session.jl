@@ -385,6 +385,8 @@ function detach_subsession!(session::Session)
         for child in values(session.children)
             detach_subsession!(child)
         end
+        # Leave close handlers attached until close_subsession fires and clears them.
+        filter!(listener -> listener.observable !== session.on_close, session.lifetime.listeners)
         free(session)
         # on_close fires in close_subsession; asset_server stays open
         # until then so in-flight fetches resolve.
