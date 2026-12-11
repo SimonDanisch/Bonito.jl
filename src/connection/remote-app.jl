@@ -45,16 +45,24 @@ end
 
 """Register an app for a single mount through the worker's proxy."""
 function register_app!(proxy::WorkerProxy, id::AbstractString, app::App)
-    proxy.apps[id] = app
+    lock(deletion_lock(proxy.session)) do
+        proxy.apps[id] = app
+    end
     return id
 end
 
-function delegate_proxy_app(proxy::WorkerProxy, id)
+function delegate_proxy_app(proxy::WorkerProxy, id, sub_id)
     # A returned result is mounted once. Once rendered, the subsession
     # owns its state and the registration can be discarded.
-    app = pop!(proxy.apps, id)
-    session, dom = render_subsession(proxy.session, app; init=false)
+    session, app = lock(deletion_lock(proxy.session)) do
+        app = proxy.apps[id]
+        sub = Session(proxy.session; id=sub_id)
+        sub.current_app[] = app
+        delete!(proxy.apps, id)
+        return sub, app
+    end
     try
+        dom = session_dom(session, app; init=false)
         err = session.init_error[]
         isnothing(err) || throw(err)
         html = sprint(show, dom)
@@ -66,18 +74,44 @@ function delegate_proxy_app(proxy::WorkerProxy, id)
     end
 end
 
+function export_proxy_app(proxy::WorkerProxy, id, sub_id)
+    app = lock(deletion_lock(proxy.session)) do
+        pending = get(proxy.apps, id, nothing)
+        pending === nothing || return pending
+        sub = get_session(proxy.session, sub_id)
+        sub === nothing && error("The remote app has closed")
+        return sub.current_app[]::App
+    end
+    # Export in its own session so the live mount keeps its assets and messages.
+    copy = App(app.handler; title=app.title, favicon=app.favicon)
+    session = Session(NoConnection(); asset_server=NoServer(), compression_enabled=false)
+    try
+        io = IOBuffer()
+        export_static(io, copy; session)
+        failure = session.init_error[]
+        failure === nothing || throw(failure)
+        return String(take!(io))
+    finally
+        close(session)
+    end
+end
+
 function worker_proxy_control(proxy::WorkerProxy, data)
     parent = proxy.session
     request = get(data, "id", nothing)
     op = data["op"]
     try
         result = if op == "delegate"
-            delegate_proxy_app(proxy, data["app"])
+            delegate_proxy_app(proxy, data["app"], data["sub"])
+        elseif op == "export_html"
+            export_proxy_app(proxy, data["app"], data["sub"])
         elseif op == "asset_read"
             read_proxy_asset(parent.asset_server.registry, data["key"], data["start"], data["stop"])
         elseif op == "close"
             if haskey(data, "app")
-                pop!(proxy.apps, data["app"], nothing)
+                lock(deletion_lock(parent)) do
+                    pop!(proxy.apps, data["app"], nothing)
+                end
             else
                 session = get_session(parent, data["sub"])
                 isnothing(session) || close(session)
@@ -307,13 +341,19 @@ end
 struct RemoteAppRef
     proxy::HostProxy
     id::String
+    sub_id::String
 end
+
+RemoteAppRef(proxy::HostProxy, id::AbstractString) =
+    RemoteAppRef(proxy, String(id), proxy.prefix * "/" * string(uuid4()))
 
 release_remote_app!(ref::RemoteAppRef) =
     (proxy_enqueue!(ref.proxy, proxy_control(Dict("op" => "close", "app" => ref.id))); nothing)
 
-function jsrender(session::Session, ref::RemoteAppRef)
-    sub_id, html, init_url = request_proxy(ref.proxy, "delegate"; app=ref.id)
+jsrender(session::Session, ref::RemoteAppRef) = render_remote_app(session.asset_server, session, ref)
+
+function render_remote_app(::AbstractAssetServer, session::Session, ref::RemoteAppRef)
+    sub_id, html, init_url = request_proxy(ref.proxy, "delegate"; app=ref.id, sub=ref.sub_id)
     # Mount and dispose in the output subsession, independently of the worker.
     on(session, session.on_close) do _
         proxy_enqueue!(ref.proxy, proxy_control(Dict("op" => "close", "sub" => sub_id)))
@@ -322,4 +362,31 @@ function jsrender(session::Session, ref::RemoteAppRef)
         Bonito.init_session($(sub_id), Bonito.fetch_binary($(init_url)), "sub", $(ref.proxy.compression));
     """)
     return jsrender(session, DOM.div(Base.HTML{String}(html); dataBonitoRemote=sub_id))
+end
+
+function render_remote_app(::NoServer, session::Session, ref::RemoteAppRef)
+    html = request_proxy(ref.proxy, "export_html"; app=ref.id, sub=ref.sub_id)
+    frame = DOM.iframe(; srcdoc=html, title="Remote app output",
+                       style="display:block;width:100%;border:0")
+    on_document_load(session, js"""
+        const frame = $(frame);
+        let observer;
+        function fit() {
+            observer?.disconnect();
+            const body = frame.contentDocument?.body;
+            const content = body?.querySelector('[data-jscall-id="root"]') ?? body;
+            if (!content) return;
+            body.style.margin = "0";
+            function resize() {
+                const height = Math.ceil(content.getBoundingClientRect().height) + "px";
+                if (frame.style.height !== height) frame.style.height = height;
+            }
+            observer = new ResizeObserver(() => requestAnimationFrame(resize));
+            observer.observe(content);
+            resize();
+        }
+        frame.addEventListener("load", fit);
+        fit();
+    """)
+    return jsrender(session, frame)
 end

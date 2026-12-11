@@ -103,11 +103,27 @@ end
             connected || error("Worker proxy did not connect")
             bridge = take!(ready)
             ref = Bonito.RemoteAppRef(proxy, "value")
+            function standalone_html()
+                io = IOBuffer()
+                Bonito.export_static(io, App(ref))
+                return String(take!(io))
+            end
+            before_mount = standalone_html()
+            @test occursin("<iframe", before_mount)
+            @test occursin("rendered remotely", before_mount)
+            @test haskey(bridge.apps, "value")
             output, dom = Bonito.render_subsession(host, ref; init=false)
             @test occursin("rendered remotely", sprint(show, dom))
             @test isempty(bridge.apps)
             @test length(bridge.session.children) == 1
             @test !isempty(proxy.assets.files)
+            mounted = only(values(bridge.session.children))
+            exported = standalone_html()
+            @test occursin("<iframe", exported)
+            @test occursin("rendered remotely", exported)
+            @test occursin("data:application/octet-stream", exported)
+            @test only(values(bridge.session.children)) === mounted
+            @test mounted.current_app[].session[] === mounted
             Bonito.detach_subsession!(output)
             @test length(bridge.session.children) == 1
             close(output)
