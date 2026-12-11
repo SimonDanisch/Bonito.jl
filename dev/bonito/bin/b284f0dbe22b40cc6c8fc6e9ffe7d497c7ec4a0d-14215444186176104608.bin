@@ -1,0 +1,8 @@
+»¢kîŸ$694600e8-6ee7-408e-a20e-1f46b0d999a3§root«2«/jìŸ$694600e8-6ee7-408e-a20e-1f46b0d999a3§root‘ê»=ì«§kîŸ$694600e8-6ee7-408e-a20e-1f46b0d999a3§root«2«/jìŸ$694600e8-6ee7-408e-a20e-1f46b0d999a3§root‘ê«@Ç®msg_type°2ßpayload«)fìÄ∫console.log('hello world')´index.md:27»akîŸ$694600e8-6ee7-408e-a20e-1f46b0d999a3§root«2«/jìŸ$694600e8-6ee7-408e-a20e-1f46b0d999a3§root‘ê«˝Ç®msg_type°2ßpayload«ÊfìÄŸ÷import('https://esm.sh/v133/leaflet@1.9.4/es2022/leaflet.mjs').then(L=> {
+    const map = L.map('map').setView([51.505, -0.09], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+})
+´index.md:70»,kîŸ$694600e8-6ee7-408e-a20e-1f46b0d999a3§root«2«/jìŸ$694600e8-6ee7-408e-a20e-1f46b0d999a3§root‘ê«»Ç®msg_type°2ßpayload«±fìÄŸcif (typeof Bonito !== 'undefined' && Bonito.set_no_connection) {
+    Bonito.set_no_connection();
+}
+ŸH/home/runner/work/Bonito.jl/Bonito.jl/src/connection/no-connection.jl:13

@@ -1,7 +1,7 @@
-È?k”Ù$df9beed0-e5ff-49f5-b411-11477ca21eae¤rootÇ2Ç/j“Ù$df9beed0-e5ff-49f5-b411-11477ca21eae¤rootÔÈÚ’È,k”Ù$df9beed0-e5ff-49f5-b411-11477ca21eae¤rootÇ2Ç/j“Ù$df9beed0-e5ff-49f5-b411-11477ca21eae¤rootÔÇÈ‚¨msg_type¡2§payloadÇ±f“€Ùcif (typeof Bonito !== 'undefined' && Bonito.set_no_connection) {
+È?k”Ù$6e3f40b2-9fe7-4bc8-a162-2d8815fbd8df¤rootÇ2Ç/j“Ù$6e3f40b2-9fe7-4bc8-a162-2d8815fbd8df¤rootÔÈÚ’È,k”Ù$6e3f40b2-9fe7-4bc8-a162-2d8815fbd8df¤rootÇ2Ç/j“Ù$6e3f40b2-9fe7-4bc8-a162-2d8815fbd8df¤rootÔÇÈ‚¨msg_type¡2§payloadÇ±f“€Ùcif (typeof Bonito !== 'undefined' && Bonito.set_no_connection) {
     Bonito.set_no_connection();
 }
-ÙH/home/runner/work/Bonito.jl/Bonito.jl/src/connection/no-connection.jl:13È¥k”Ù$df9beed0-e5ff-49f5-b411-11477ca21eae¤rootÇ2Ç/j“Ù$df9beed0-e5ff-49f5-b411-11477ca21eae¤rootÔÈ@‚¨msg_type¡2§payloadÈ(f“€Ú(    function (container){
+ÙH/home/runner/work/Bonito.jl/Bonito.jl/src/connection/no-connection.jl:13È¥k”Ù$6e3f40b2-9fe7-4bc8-a162-2d8815fbd8df¤rootÇ2Ç/j“Ù$6e3f40b2-9fe7-4bc8-a162-2d8815fbd8df¤rootÔÈ@‚¨msg_type¡2§payloadÈ(f“€Ú(    function (container){
         import('https://cdn.esm.sh/v66/three@0.136/es2021/three.js').then(THREE=> {
             var renderer = new THREE.WebGLRenderer({antialias: true});
             renderer.setSize(500, 500);
