@@ -203,8 +203,7 @@ function free(session::Session)
         empty!(session.on_document_load)
         empty!(session.message_queue)
         # Registration and close share deletion_lock; closed sessions add no listeners.
-        foreach(off, session.deregister_callbacks)
-        empty!(session.deregister_callbacks)
+        close(session.lifetime)
         session.status = CLOSED
         # Asset/CSS bookkeeping that accumulated across this session's lifetime.
         # The WGLMakie memory-leak test asserts these are empty after close;
@@ -230,8 +229,7 @@ function Base.empty!(session::Session)
         empty!(session.session_objects)
         empty!(session.on_document_load)
         empty!(session.message_queue)
-        foreach(off, session.deregister_callbacks)
-        empty!(session.deregister_callbacks)
+        empty!(session.lifetime)
         empty!(session.imports)
         empty!(session.global_stylesheets)
         empty!(session.stylesheets)
@@ -387,6 +385,8 @@ function detach_subsession!(session::Session)
         for child in values(session.children)
             detach_subsession!(child)
         end
+        # Leave close handlers attached until close_subsession fires and clears them.
+        filter!(listener -> listener.observable !== session.on_close, session.lifetime.listeners)
         free(session)
         # on_close fires in close_subsession; asset_server stays open
         # until then so in-flight fetches resolve.

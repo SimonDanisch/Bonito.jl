@@ -61,8 +61,10 @@ end
     @test haskey(session.session_objects, mapped.id)
 
     # Will deregisters correctly on session close
-    @test length(session.deregister_callbacks) == 1
-    @test session.deregister_callbacks[1].observable === obs1
+    @test length(session.lifetime.listeners) == 1
+    @test session.lifetime.listeners[1].observable === obs1
+    @test hasproperty(session, :deregister_callbacks)
+    @test session.deregister_callbacks === session.lifetime.listeners
     @test occursin("Bonito.update_node_attribute", string(decoded.data["payload"]))
     close(session)
     @test isempty(obs1.listeners)

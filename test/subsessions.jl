@@ -196,6 +196,53 @@ edisplay = Bonito.use_electron_display(; app=get_test_app(), options=Dict{String
     close(server)
 end
 
+@testset "on(session, session.on_close) fires after detach_subsession!" begin
+    server = Server("127.0.0.1", 9434)
+    root = Bonito.HTTPSession(server)
+    sub = Session(root)
+    fired = Ref(false)
+    on(sub, sub.on_close) do closed
+        fired[] = closed
+    end
+    Bonito.detach_subsession!(sub)
+    Bonito.close_subsession(sub)
+    @test fired[]
+    @test isempty(sub.on_close.listeners)
+    close(root)
+    close(server)
+end
+
+@testset "GetSessionDOM gives the reopened session a fresh lifetime" begin
+    root = OfflineSession()
+    sub = Session(root)
+    previous_source = Observable(0)
+    on(identity, sub, previous_source)
+    previous_close_calls = Ref(0)
+    on(_ -> previous_close_calls[] += 1, sub, sub.on_close)
+    source = Observable(0)
+    seen = Int[]
+    sub.current_app[] = App() do session
+        on(value -> push!(seen, value), session, source)
+        DOM.div()
+    end
+    try
+        wait(Bonito.process_message(root, Dict(
+            "msg_type" => Bonito.GetSessionDOM,
+            "session" => sub.id,
+            "replace" => "#subsession",
+        )))
+        @test isempty(previous_source.listeners)
+        @test isopen(sub.lifetime)
+        @test sub.lifetime.lock === Bonito.deletion_lock(root)
+        source[] = 1
+        @test seen == [1]
+    finally
+        close(root)
+    end
+    @test isempty(source.listeners)
+    @test previous_close_calls[] == 0
+end
+
 @testset "sub imports don't leak onto root; assets stay available" begin
     # Subs re-emit their own imports into their own fragment; they must not be
     # copied onto the root (that leaked in #399), and the asset server must keep a
