@@ -706,7 +706,8 @@ imports, stylesheets) is allocated fresh. No inbox task is spawned for subs.
 function Session(parent_session::Session{Connection};
                  asset_server=similar(parent_session.asset_server),
                  on_connection_ready=init_session,
-                 title=parent_session.title) where {Connection <: FrontendConnection}
+                 title=parent_session.title,
+                 id=proxied_session_id(parent_session)) where {Connection <: FrontendConnection}
     root = root_session(parent_session)
     return @lock deletion_lock(root) let
         sub = Session{Connection}(
@@ -714,7 +715,7 @@ function Session(parent_session::Session{Connection};
             UNINITIALIZED,
             time(),
             Dict{String, Session{Connection}}(),             # children
-            proxied_session_id(parent_session),              # id (namespaced if proxied)
+            id,                                              # id (namespaced if proxied)
             asset_server,
             SerializedMessage[],                             # message_queue
             JSCode[],                                        # on_document_load

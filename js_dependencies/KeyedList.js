@@ -1,14 +1,10 @@
-// Browser-side manager for Bonito's KeyedList primitive. Two input
-// channels from Julia: dom_in_js-shipped widget subtrees (each ends up
-// in insertItem) and an ops_obs carrying remove/move records.
-
+// Apply Bonito's keyed child operations to the mounted DOM.
 class KeyedList {
     #container;
     #byKey = new Map();
 
-    constructor(container, opsObs) {
+    constructor(container) {
         this.#container = container;
-        opsObs.on((batch) => this.#applyBatch(batch));
     }
 
     insertItem(key, after_key, elem) {
@@ -36,10 +32,8 @@ class KeyedList {
         window.Bonito.Sessions.move_dom_node(node, this.#container, before);
     }
 
-    #applyBatch(batch) {
+    applyBatch(batch) {
         if (!Array.isArray(batch)) return;
-        // Removes first so they free keys before any in-batch reinsertion.
-        // Inserts already landed as separate dom_in_js messages.
         for (const op of batch) {
             if (!op || !op.type) continue;
             switch (op.type) {
@@ -53,15 +47,11 @@ class KeyedList {
     size() { return this.#byKey.size; }
 }
 
-// Replace the inline pre-init stub with a real KeyedList and replay any
-// inserts that landed while this module was still importing.
-export function attach(container, opsObs) {
-    const stub = container.bonitoKeyedList;
-    const pending = (stub && Array.isArray(stub.pending)) ? stub.pending : [];
-    const kl = new KeyedList(container, opsObs);
-    container.bonitoKeyedList = kl;
-    for (const op of pending) {
-        kl.insertItem(op.key, op.after_key, op.elem);
-    }
-    return kl;
+// Replay operations in order, including ones sent while the module was loading.
+export function attach(container) {
+    const pending = container.bonitoKeyedList.pending;
+    const list = new KeyedList(container);
+    container.bonitoKeyedList = list;
+    for (const apply of pending) apply(list);
+    return list;
 }

@@ -38,7 +38,9 @@ end
 # TODO make this more straightforward and easy to customize
 # (this gets called/overloaded in js_source.jl)
 function inline_code(session::Session, ::NoServer, source::String)
-    return DOM.script(src=to_data_url(source, "application/javascript"); type="module")
+    # The generated Base64 URL is safe inside a quoted attribute. Write it in
+    # one call: standalone sessions can embed tens of megabytes here.
+    return DOM.script(src=DontEscape(to_data_url(source, "application/javascript")); type="module")
 end
 
 setup_asset_server(::NoServer) = nothing

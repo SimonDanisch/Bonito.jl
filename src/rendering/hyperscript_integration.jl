@@ -1,6 +1,7 @@
 module DOM
 
 using Hyperscript
+using Observables: Observable
 
 # Every DOM call builds its node through one compiled path. Hyperscript's
 # `m(tag, children...; attrs...)` hands `Node` each call's own tuple of child
@@ -13,15 +14,108 @@ using Hyperscript
 # 13 s, plus Julia's compiler compiling its splat inference for each), so these
 # are `@nospecializeinfer` as well.
 Base.@nospecializeinfer function build_node(ctx::Hyperscript.Context, tag::String, @nospecialize(children), @nospecialize(attrs))
-    return Hyperscript.Node(ctx, tag, Any[children...], Pair{Symbol,Any}[attrs...])
+    return Hyperscript.Node(ctx, tag, Any[children...], Pair{Symbol,Any}[attribute_pairs(attrs)...])
+end
+
+# The keyword attributes as pairs: a DOM function gets them as a named tuple (see below)
+attribute_pairs(@nospecialize(attrs)) = attrs isa NamedTuple ? pairs(attrs) : attrs
+
+# An HTML or SVG node, which is every node Bonito's DOM functions make, is built here
+# directly: the same node as Hyperscript's constructor makes, without its generic pipeline
+# (a generator of normalized attributes into a `Dict`, children flattened through vectors
+# of their own, an attribute name made anew from its symbol for every node), which is most
+# of what rendering a page costs where Julia runs as WebAssembly. Its rules for HTML and
+# SVG: the tag is not empty (and stripped already: `m` strips a tag it is given, the DOM
+# functions' tags are their names); a keyword attribute's name is the camelCase one
+# of SVG or the kebab-case of the keyword (the same for every tag), and has no spaces; a
+# float value is not NaN; children are flattened (tuples, arrays and generators, not
+# ranges); a void tag has none.
+#
+# The children (a tuple) and the keyword attributes (a named tuple, or pairs) are of
+# another type at every call, which this one compiled path does not know: they are read
+# with `nfields` and `getfield`, which need no dispatch, where iterating them would
+# dispatch for every child and attribute (and in WebAssembly look the method up anew).
+Base.@nospecializeinfer function build_node(ctx::Hyperscript.HTMLSVG, name::String, @nospecialize(children), @nospecialize(attrs))
+    # (Hyperscript's error for an empty tag)
+    isempty(name) && return Hyperscript.Node(ctx, name, Any[children...], Pair{Symbol,Any}[attribute_pairs(attrs)...])
+    kids = Any[]
+    if children isa Tuple
+        for i in 1:nfields(children)
+            child = getfield(children, i)
+            # What is not flattened as it is, without a dispatch. (`isa` of a node, text or
+            # an observable compares types; of an abstract type it runs Julia's subtyping.)
+            flattened = !(child isa Union{Hyperscript.Node{Hyperscript.HTMLSVG},String} || child isa Observable) &&
+                        (child isa Union{Base.Generator,Tuple} || (child isa AbstractArray && !(child isa AbstractRange)))
+            flattened ? flatten_child!(kids, child) : push!(kids, child)
+        end
+    else
+        foreach(child -> flatten_child!(kids, child), children)
+    end
+    isempty(kids) || !Hyperscript.isvoid(name) || Hyperscript.validatechild(ctx, name, first(kids))
+    attributes = Dict{String,Any}()
+    data = attrs isa Base.Pairs ? values(attrs) : attrs
+    if data isa NamedTuple
+        # The names, the first parameter of `NamedTuple{names, types}`: `keys` would find
+        # them by intersecting types, `fieldname` with dispatches, for every node.
+        names = (typeof(data)::DataType).parameters[1]::Tuple
+        for i in 1:nfields(data)
+            node_attribute!(attributes, ctx, name, getfield(names, i)::Symbol, getfield(data, i))
+        end
+    else
+        foreach(((key, value),) -> node_attribute!(attributes, ctx, name, key::Symbol, value), data)
+    end
+    return Hyperscript.Node{Hyperscript.HTMLSVG}(ctx, name, kids, attributes)
+end
+
+Base.@nospecializeinfer function node_attribute!(attributes::Dict{String,Any}, ctx::Hyperscript.HTMLSVG, tag::String, key::Symbol,
+                                                 @nospecialize(value))
+    attribute = attribute_name(key)
+    # (text and observables, most values, without subtyping for the test of a NaN)
+    nan = !(value isa String || value isa Observable) && value isa AbstractFloat && isnan(value)
+    if attribute === nothing || nan
+        # (Hyperscript's own way, with its error for a name with spaces or a NaN)
+        Hyperscript.validateattr(ctx, tag, Hyperscript.normalizeattr(ctx, tag, key => value))
+        attribute = attribute_name(key)
+    end
+    attributes[attribute::String] = value
+    return attributes
+end
+
+flatten_child!(kids::Vector{Any}, @nospecialize(child)) = push!(kids, child)
+flatten_child!(kids::Vector{Any}, child::AbstractRange) = push!(kids, child)
+function flatten_child!(kids::Vector{Any}, child::Union{Base.Generator,Tuple,AbstractArray})
+    for each in child
+        flatten_child!(kids, each)
+    end
+    return kids
+end
+
+# The normalized HTML or SVG attribute name of each keyword. Names with spaces map to nothing.
+const ATTRIBUTE_NAMES = Dict{Symbol,Union{Nothing,String}}()
+const ATTRIBUTE_NAMES_LOCK = ReentrantLock()
+
+attribute_name(key::Symbol) = @lock ATTRIBUTE_NAMES_LOCK get!(ATTRIBUTE_NAMES, key) do
+    attribute = first(Hyperscript.normalizeattr(Hyperscript.DEFAULT_HTMLSVG_CONTEXT, "", key => nothing))
+    return any(isspace, attribute) ? nothing : attribute
 end
 
 # `DOM.m` is Hyperscript's `m` (same signatures, same node) through that one path,
 # for every tag without a function of its own: markdown, WGLMakie's canvas.
 Base.@nospecializeinfer m(tag::AbstractString, @nospecialize(args...); @nospecialize(kw...)) =
-    build_node(Hyperscript.DEFAULT_HTMLSVG_CONTEXT, String(tag), args, kw)
+    build_node(Hyperscript.DEFAULT_HTMLSVG_CONTEXT, String(strip(tag)), args, kw)
 Base.@nospecializeinfer m(ctx::Hyperscript.Context, tag::AbstractString, @nospecialize(args...); @nospecialize(kw...)) =
-    build_node(ctx, String(tag), args, kw)
+    build_node(ctx, String(ctx isa Hyperscript.HTMLSVG ? strip(tag) : tag), args, kw)
+
+# Define name(children...; attributes...) to build a node with the given tag and context.
+# The Core.kwcall method passes the NamedTuple straight to build_node, saving the
+# Base.Pairs construction that Julia normally generates for a keyword splat.
+macro node_function(name, tag, context)
+    return esc(quote
+        Base.@nospecializeinfer $name(@nospecialize(args...)) = build_node($context, $tag, args, (;))
+        Base.@nospecializeinfer Core.kwcall(@nospecialize(attributes::NamedTuple), ::typeof($name), @nospecialize(args...)) =
+            build_node($context, $tag, args, attributes)
+    end)
+end
 
 for node in [:a, :abbr, :address, :area, :article, :aside, :audio, :b,
     :base, :bdi, :bdo, :blockquote, :body, :br, :button, :canvas,
@@ -40,20 +134,16 @@ for node in [:a, :abbr, :address, :area, :article, :aside, :audio, :b,
 
     node_name = string(node)
     unesc = Symbol(node_name * "_unesc")
-    @eval Base.@nospecializeinfer $(node)(@nospecialize(args...); @nospecialize(kw...)) =
-        build_node(Hyperscript.DEFAULT_HTMLSVG_CONTEXT, $(node_name), args, kw)
-    @eval Base.@nospecializeinfer $(unesc)(@nospecialize(args...); @nospecialize(kw...)) =
-        build_node(Hyperscript.NOESCAPE_HTMLSVG_CONTEXT, $(node_name), args, kw)
+    @eval @node_function $node $node_name Hyperscript.DEFAULT_HTMLSVG_CONTEXT
+    @eval @node_function $unesc $node_name Hyperscript.NOESCAPE_HTMLSVG_CONTEXT
 end
 
-Base.@nospecializeinfer style(@nospecialize(args...); @nospecialize(kw...)) =
-    build_node(Hyperscript.NOESCAPE_HTMLSVG_CONTEXT, "style", args, kw)
-Base.@nospecializeinfer script(@nospecialize(args...); @nospecialize(kw...)) =
-    build_node(Hyperscript.NOESCAPE_HTMLSVG_CONTEXT, "script", args, kw)
+@node_function style "style" Hyperscript.NOESCAPE_HTMLSVG_CONTEXT
+@node_function script "script" Hyperscript.NOESCAPE_HTMLSVG_CONTEXT
 Base.@deprecate um(tag, args...; kw...) m(tag, args...; kw...)
 
 Base.@nospecializeinfer function m_unesc(tag::AbstractString, @nospecialize(args...); @nospecialize(kw...))
-    build_node(Hyperscript.NOESCAPE_HTMLSVG_CONTEXT, String(tag), args, kw)
+    build_node(Hyperscript.NOESCAPE_HTMLSVG_CONTEXT, String(strip(tag)), args, kw)
 end
 
 end
@@ -194,7 +284,11 @@ const BOOLEAN_ATTRIUTES = Set([
 
 is_boolean_attribute(attribute::String) = attribute in BOOLEAN_ATTRIUTES
 
-function render_node(session::Session, node::Node)
+dom_renderer(::FrontendConnection) = nothing
+
+render_node(session::Session, node::Node) = render_node(dom_renderer(connection(session)), session, node)
+
+function render_node(::Nothing, session::Session, node::Node)
     # give each node a unique id inside the dom
     node_children = children(node)
     # this could be uuid!, since it adds a uuid if not present

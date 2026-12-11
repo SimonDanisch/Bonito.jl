@@ -128,11 +128,11 @@ function jsrender(session::Session, button::Button)
     css = isnothing(style) ? Styles() : Styles(BUTTON_STYLE, style)
     button_dom = DOM.button(
         button.content[];
-        onclick=js"event=> $(button.value).notify(true);",
+        onclick=Notify(button.value, true),
         button.attributes...,
         style=css
     )
-    onjs(session, button.content, js"x=> $(button_dom).innerText = x")
+    onjs(session, button.content, SetText(button_dom))
     return jsrender(session, button_dom)
 end
 
@@ -175,7 +175,7 @@ function jsrender(session::Session, tf::TextField)
         DOM.input(;
             type="textfield",
             value=tf.value,
-            onchange=js"event => $(tf.value).notify(event.srcElement.value);",
+            onchange=Notify(tf.value, TargetValue()),
             tf.attributes...,
             style=css,
             autocomplete=autocomplete,
@@ -221,12 +221,7 @@ function jsrender(session::Session, ni::NumberInput)
         DOM.input(;
             type="number",
             value=ni.value,
-            onchange=js"event => {
-                const new_value = parseFloat(event.srcElement.value);
-                if ($(ni.value).value != new_value) {
-                    $(ni.value).notify(new_value);
-                }
-            }",
+            onchange=Notify(ni.value, TargetNumber(); only_changed = true),
             ni.attributes...,
             style=css,
             autocomplete=autocomplete,
@@ -402,7 +397,8 @@ function jsrender(session::Session, slider::Slider)
             max=map(length, session, values),
             value=index,
             step=1,
-            oninput=js"""(event)=> {
+            # (where Julia is the page, it gets the position; JavaScript has it otherwise)
+            oninput=Callback(text -> (idx = parse(Int, text); idx == index[] || (index[] = idx)); js = js"""(event)=> {
                 const idx = event.srcElement.valueAsNumber;
                 if (idx !== $(index).value) {
                     $(index).notify(idx)
@@ -411,7 +407,7 @@ function jsrender(session::Session, slider::Slider)
                         $(value).notify(vals[idx - 1], true);
                     }
                 }
-            }""",
+            }"""),
             # Was `style=styles`, which is the `Hyperscript.styles`
             # *function* leaking into the attribute (no local `styles` binding
             # exists). Style, if any, is passed through `slider.attributes`.
@@ -470,7 +466,7 @@ function jsrender(session::Session, tb::Checkbox)
         DOM.input(;
             type="checkbox",
             checked=tb.value,
-            onchange=js"""event=> $(tb.value).notify(event.srcElement.checked);""",
+            onchange=Notify(tb.value, TargetChecked()),
             tb.attributes...,
             style=css,
             autocomplete=autocomplete,
@@ -1090,10 +1086,7 @@ function render_menu_item(session::Session, item::HierarchicalMenuItem, menu::Hi
         icon_span,
         DOM.span(item.label);
         class=item.enabled ? "menu-item" : "menu-item disabled",
-        onclick=item.enabled ? js"event => {
-            event.stopPropagation();
-            $(menu.selected_value).notify($(item.value));
-        }" : js"event => event.stopPropagation()"
+        onclick=item.enabled ? Notify(menu.selected_value, item.value; stop_propagation = true) : StopPropagation()
     )
 
     return item_div
@@ -1161,16 +1154,7 @@ FileInput(value::Observable{Vector{String}}; multiple = true) = FileInput(value,
 FileInput(; kws...) = FileInput(Observable([""]); kws...)
 
 function Bonito.jsrender(session::Session, fi::FileInput)
-    onchange = js"""event => {
-        if (event.target.files) {
-            const files = [];
-            for (const file of event.target.files) {
-                files.push(URL.createObjectURL(file))
-            }
-            $(fi.value).notify(files);
-        }
-    }"""
-    return DOM.input(; type="file", onchange=onchange, multiple=fi.multiple)
+    return DOM.input(; type="file", onchange=Notify(fi.value, TargetFiles()), multiple=fi.multiple)
 end
 
 # ChoicesBox

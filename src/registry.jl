@@ -214,6 +214,24 @@ register_connection!(PlutoConnection) do
 end
 
 
+"""
+Whether this Bonito runs in the browser as WebAssembly, so that its sessions are those of
+the page Julia runs in ([`WasmConnection`](@ref)): the preference `wasm`, which is read
+when Bonito is precompiled. The build of a WebAssembly module (Whisk.jl) sets it for the
+packages it compiles, so that their precompile workloads compile what such a session
+runs, and a session made in the module is one of its page.
+"""
+const SERVES_WASM = @load_preference("wasm", false)::Bool
+
+# last, so that it takes priority where it applies
+register_connection!(WasmConnection) do
+    return SERVES_WASM ? WasmConnection() : nothing
+end
+
+register_asset_server!(WasmAssetServer) do
+    return SERVES_WASM ? WasmAssetServer() : nothing
+end
+
 const COMPRESSION_ENABLED = RefValue{Bool}(false)
 
 default_compression() = COMPRESSION_ENABLED[]

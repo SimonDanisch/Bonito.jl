@@ -307,6 +307,51 @@ with IDENTICAL session semantics (§0 must keep holding!).
   the render queued (INCLUDING plain EvalJS events, in order) fuses into the
   init bundle. `Routes` variant exports a folder tree with `AssetFolder`.
 
+## 10b. WebAssembly sessions: `connection/wasm*.jl`, `rendering/callback.jl`
+
+Julia compiled to WebAssembly runs inside the browser page (Whisk.jl): the
+frontend and Julia are the same page. `WasmConnection` and `WasmAssetServer`
+use a `WasmHost` for sending and receiving messages and publishing the URLs of
+ordinary Bonito assets. They become the defaults when Whisk's module build
+sets the `wasm` preference (`SERVES_WASM`).
+
+Where Julia runs is a value of the connection, `runner` (`WasmRunner`), chosen
+when a site is built (`Whisk.export_site(...; runner = Bonito.MainThread())`):
+
+- `WebWorker()` (the default): Julia in a worker. The session speaks the
+  websocket protocol over the host: MsgPack messages through `send(host, bytes)`,
+  HTML strings, assets as object URLs, Bonito.js with its JS observables.
+- `MainThread()`: Julia on the page's own thread, which builds the page's DOM
+  itself (`wasm_dom.jl`, `wasm_render.jl`). No HTML, no serialization, no
+  Bonito.js, no JS observables:
+  - `render_node` (what `jsrender` of a node calls, as everywhere) creates the
+    element right away and returns a `PageNode`, its handle. Julia gives the
+    handles; what it does to the DOM is written into a buffer of operations
+    (`DOMOperation`) that the page carries out in one call per update
+    (`WasmDOM.js`, `apply`): at the end of an event, after mounting, and else
+    when Julia next waits.
+  - Observables live only in Julia: text and attributes bound to one are set
+    when it changes. A DOM event reaches Julia as a small `E` message through
+    the host's queue, the one direction that cannot be a call.
+  - What is made goes into the current `WasmScope` (a stack); a scope is let go
+    of when its content goes (the content of an observable, an item of a
+    `KeyedList`): observers stop, listeners go, handles are given again.
+  - Styles become classes whose rules go into a style sheet of the page.
+
+What the page does when something happens is a `JSCallback` (`callback.jl`):
+`Notify(observable, value)`, `Callback(f; js)`, `SetText(node)`, ... Each
+frontend compiles it (`compile_js_callback`, dispatching on `frontend(session)`:
+the connection, or the runner of a `WasmConnection`): to the same JavaScript
+as before for Bonito.js, to a `PageListener` (what the page sends of the
+event's target, and the Julia function it calls) on the page's thread. A typed
+`onjs` for a node not rendered yet is bound to its element when it is made.
+
+The `jsrender` methods are shared. Node construction, observable content and
+keyed child operations dispatch through the connection's DOM renderer. The
+worker uses Bonito's usual HTML and JavaScript path. The page thread uses
+`WasmDOM` for those operations. General `JSCode`, including the JavaScript
+integrations of WGLMakie and Monaco, still requires Bonito's JavaScript runtime.
+
 ## 11. Gotchas that already caused real bugs
 
 - Any "X was already shipped" ledger (object cache, glyph atlas, asset
