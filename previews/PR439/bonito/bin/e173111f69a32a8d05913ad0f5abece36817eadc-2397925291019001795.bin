@@ -1,0 +1,69 @@
+»ükîŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub«1«.jìŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub‘ê»<î»ìkîŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub«;«8jìŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub«
+ë«eí£259»&É®msg_type°1ßpayload»fìÅ¥14623032435530420422ï¨space-evenly¶center£end≠space-between¨space-aroundŸ¶return  (idx) => {
+    grid = Bonito.lookup_node("364")
+    const val = __lookup_interpolated('14623032435530420422')[idx-1]
+    grid.style["justify-content"] = val
+}∞layouting.md:412£obs÷h£259»tkîŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub«;«8jìŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub«
+ë«eí£262»É®msg_type°1ßpayload«ÊfìÅ≥6379793108961831947îßstretch•start¶center£endŸ£return  (idx) => {
+    grid = Bonito.lookup_node("364")
+    const val = __lookup_interpolated('6379793108961831947')[idx-1]
+    grid.style["justify-items"] = val
+}∞layouting.md:417£obs÷h£262»kîŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub«n«kjìŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub«=ë«9eí£265ï¨space-evenly¶center£end≠space-between¨space-around»Ç®msg_type°2ßpayload»gfìÇ¥18138557232628006149÷h£259¥12579788769182257246÷h£265⁄Ú(function onload(element) {
+    function onchange(e) {
+        if (element === e.srcElement) {
+            (__lookup_interpolated('18138557232628006149')).notify(element.selectedIndex + 1);
+        }
+    }
+    element.addEventListener("change", onchange);
+    element.selectedIndex = 0
+    function set_option_index(index) {
+        if (element.selectedIndex === index - 1) {
+            return
+        }
+        element.selectedIndex = index - 1;
+    }
+    __lookup_interpolated('18138557232628006149').on(set_option_index);
+    function set_options(opts) {
+        element.selectedIndex = 0;
+        // https://stackoverflow.com/questions/3364493/how-do-i-clear-all-options-in-a-dropdown-box
+        element.options.length = 0;
+        opts.forEach((opt, i) => element.options.add(new Option(opts[i], i)));
+        // Resetting selectedIndex to 0 here silently desynced Julia,
+        // which still believed the old `option_index`. Notify it (1-based)
+        // so both sides agree on the new selection.
+        if (__lookup_interpolated('18138557232628006149').value !== 1) {
+            (__lookup_interpolated('18138557232628006149')).notify(1);
+        }
+    }
+    __lookup_interpolated('12579788769182257246').on(set_options);
+}
+)(Bonito.lookup_node("366"));Ÿ8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:295»kîŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub«T«QjìŸ$78ad24f4-7629-48cf-bf86-21b6a034ea18£sub«#ë«eí£267îßstretch•start¶center£end»Ç®msg_type°2ßpayload»gfìÇ¥18077021032687420032÷h£267¥16493453281106586014÷h£262⁄Ú(function onload(element) {
+    function onchange(e) {
+        if (element === e.srcElement) {
+            (__lookup_interpolated('16493453281106586014')).notify(element.selectedIndex + 1);
+        }
+    }
+    element.addEventListener("change", onchange);
+    element.selectedIndex = 0
+    function set_option_index(index) {
+        if (element.selectedIndex === index - 1) {
+            return
+        }
+        element.selectedIndex = index - 1;
+    }
+    __lookup_interpolated('16493453281106586014').on(set_option_index);
+    function set_options(opts) {
+        element.selectedIndex = 0;
+        // https://stackoverflow.com/questions/3364493/how-do-i-clear-all-options-in-a-dropdown-box
+        element.options.length = 0;
+        opts.forEach((opt, i) => element.options.add(new Option(opts[i], i)));
+        // Resetting selectedIndex to 0 here silently desynced Julia,
+        // which still believed the old `option_index`. Notify it (1-based)
+        // so both sides agree on the new selection.
+        if (__lookup_interpolated('16493453281106586014').value !== 1) {
+            (__lookup_interpolated('16493453281106586014')).notify(1);
+        }
+    }
+    __lookup_interpolated('18077021032687420032').on(set_options);
+}
+)(Bonito.lookup_node("372"));Ÿ8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:295

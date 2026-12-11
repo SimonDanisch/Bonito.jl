@@ -1,0 +1,137 @@
+»ökîŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«1«.jìŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub‘ê»7ò»«kîŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«;«8jìŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«
+ë«eí£271»ZÉ®msg_type°1ßpayload»8fìÅ¥14623032435530420422ï¨space-evenly¶center£end≠space-between¨space-aroundŸ⁄return  (idx) => {
+    const grids = [Bonito.lookup_node("386"), Bonito.lookup_node("387")]
+    const val = __lookup_interpolated('14623032435530420422')[idx-1]
+    grids.forEach(x=> x.style["justify-content"] = val)
+}∞layouting.md:460£obs÷h£271»©kîŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«;«8jìŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«
+ë«eí£274»<É®msg_type°1ßpayload»fìÅ≥6379793108961831947îßstretch•start¶center£endŸ◊return  (idx) => {
+    const grids = [Bonito.lookup_node("386"), Bonito.lookup_node("387")]
+    const val = __lookup_interpolated('6379793108961831947')[idx-1]
+    grids.forEach(x=> x.style["justify-items"] = val)
+}∞layouting.md:467£obs÷h£274»≈kîŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«;«8jìŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«
+ë«eí£277»XÉ®msg_type°1ßpayload»6fìÅ¥14623032435530420422ï¨space-evenly¶center£end≠space-between¨space-aroundŸÿreturn  (idx) => {
+    const grids = [Bonito.lookup_node("386"), Bonito.lookup_node("388")]
+    const val = __lookup_interpolated('14623032435530420422')[idx-1]
+    grids.forEach(x=> x.style["align-content"] = val)
+}∞layouting.md:474£obs÷h£277»ßkîŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«;«8jìŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«
+ë«eí£280»:É®msg_type°1ßpayload»fìÅ≥6379793108961831947îßstretch•start¶center£endŸ’return  (idx) => {
+    const grids = [Bonito.lookup_node("386"), Bonito.lookup_node("388")]
+    const val = __lookup_interpolated('6379793108961831947')[idx-1]
+    grids.forEach(x=> x.style["align-items"] = val)
+}∞layouting.md:481£obs÷h£280»kîŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«n«kjìŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«=ë«9eí£283ï¨space-evenly¶center£end≠space-between¨space-around»Ç®msg_type°2ßpayload»gfìÇ¥10593224030351548345÷h£283¥16025579054839333312÷h£277⁄Ú(function onload(element) {
+    function onchange(e) {
+        if (element === e.srcElement) {
+            (__lookup_interpolated('16025579054839333312')).notify(element.selectedIndex + 1);
+        }
+    }
+    element.addEventListener("change", onchange);
+    element.selectedIndex = 0
+    function set_option_index(index) {
+        if (element.selectedIndex === index - 1) {
+            return
+        }
+        element.selectedIndex = index - 1;
+    }
+    __lookup_interpolated('16025579054839333312').on(set_option_index);
+    function set_options(opts) {
+        element.selectedIndex = 0;
+        // https://stackoverflow.com/questions/3364493/how-do-i-clear-all-options-in-a-dropdown-box
+        element.options.length = 0;
+        opts.forEach((opt, i) => element.options.add(new Option(opts[i], i)));
+        // Resetting selectedIndex to 0 here silently desynced Julia,
+        // which still believed the old `option_index`. Notify it (1-based)
+        // so both sides agree on the new selection.
+        if (__lookup_interpolated('16025579054839333312').value !== 1) {
+            (__lookup_interpolated('16025579054839333312')).notify(1);
+        }
+    }
+    __lookup_interpolated('10593224030351548345').on(set_options);
+}
+)(Bonito.lookup_node("393"));Ÿ8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:295»kîŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«n«kjìŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«=ë«9eí£285ï¨space-evenly¶center£end≠space-between¨space-around»xÇ®msg_type°2ßpayload»`fìÇ≥2007083681198167384÷h£271≥6068737394125083611÷h£285⁄Ì(function onload(element) {
+    function onchange(e) {
+        if (element === e.srcElement) {
+            (__lookup_interpolated('2007083681198167384')).notify(element.selectedIndex + 1);
+        }
+    }
+    element.addEventListener("change", onchange);
+    element.selectedIndex = 0
+    function set_option_index(index) {
+        if (element.selectedIndex === index - 1) {
+            return
+        }
+        element.selectedIndex = index - 1;
+    }
+    __lookup_interpolated('2007083681198167384').on(set_option_index);
+    function set_options(opts) {
+        element.selectedIndex = 0;
+        // https://stackoverflow.com/questions/3364493/how-do-i-clear-all-options-in-a-dropdown-box
+        element.options.length = 0;
+        opts.forEach((opt, i) => element.options.add(new Option(opts[i], i)));
+        // Resetting selectedIndex to 0 here silently desynced Julia,
+        // which still believed the old `option_index`. Notify it (1-based)
+        // so both sides agree on the new selection.
+        if (__lookup_interpolated('2007083681198167384').value !== 1) {
+            (__lookup_interpolated('2007083681198167384')).notify(1);
+        }
+    }
+    __lookup_interpolated('6068737394125083611').on(set_options);
+}
+)(Bonito.lookup_node("399"));Ÿ8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:295»kîŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«T«QjìŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«#ë«eí£287îßstretch•start¶center£end»Ç®msg_type°2ßpayload»gfìÇ¥16067106873775682236÷h£287¥16332100703003194248÷h£280⁄Ú(function onload(element) {
+    function onchange(e) {
+        if (element === e.srcElement) {
+            (__lookup_interpolated('16332100703003194248')).notify(element.selectedIndex + 1);
+        }
+    }
+    element.addEventListener("change", onchange);
+    element.selectedIndex = 0
+    function set_option_index(index) {
+        if (element.selectedIndex === index - 1) {
+            return
+        }
+        element.selectedIndex = index - 1;
+    }
+    __lookup_interpolated('16332100703003194248').on(set_option_index);
+    function set_options(opts) {
+        element.selectedIndex = 0;
+        // https://stackoverflow.com/questions/3364493/how-do-i-clear-all-options-in-a-dropdown-box
+        element.options.length = 0;
+        opts.forEach((opt, i) => element.options.add(new Option(opts[i], i)));
+        // Resetting selectedIndex to 0 here silently desynced Julia,
+        // which still believed the old `option_index`. Notify it (1-based)
+        // so both sides agree on the new selection.
+        if (__lookup_interpolated('16332100703003194248').value !== 1) {
+            (__lookup_interpolated('16332100703003194248')).notify(1);
+        }
+    }
+    __lookup_interpolated('16067106873775682236').on(set_options);
+}
+)(Bonito.lookup_node("405"));Ÿ8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:295»˛kîŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«T«QjìŸ$55d3b774-38d2-44f9-a00d-b0edd77c6e79£sub«#ë«eí£289îßstretch•start¶center£end»xÇ®msg_type°2ßpayload»`fìÇ≥4168195682217733108÷h£289≥8270841106110600146÷h£274⁄Ì(function onload(element) {
+    function onchange(e) {
+        if (element === e.srcElement) {
+            (__lookup_interpolated('8270841106110600146')).notify(element.selectedIndex + 1);
+        }
+    }
+    element.addEventListener("change", onchange);
+    element.selectedIndex = 0
+    function set_option_index(index) {
+        if (element.selectedIndex === index - 1) {
+            return
+        }
+        element.selectedIndex = index - 1;
+    }
+    __lookup_interpolated('8270841106110600146').on(set_option_index);
+    function set_options(opts) {
+        element.selectedIndex = 0;
+        // https://stackoverflow.com/questions/3364493/how-do-i-clear-all-options-in-a-dropdown-box
+        element.options.length = 0;
+        opts.forEach((opt, i) => element.options.add(new Option(opts[i], i)));
+        // Resetting selectedIndex to 0 here silently desynced Julia,
+        // which still believed the old `option_index`. Notify it (1-based)
+        // so both sides agree on the new selection.
+        if (__lookup_interpolated('8270841106110600146').value !== 1) {
+            (__lookup_interpolated('8270841106110600146')).notify(1);
+        }
+    }
+    __lookup_interpolated('4168195682217733108').on(set_options);
+}
+)(Bonito.lookup_node("410"));Ÿ8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:295

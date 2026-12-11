@@ -1,0 +1,33 @@
+È{k”Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ1Ç.j“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÔÈ’Èuk”Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ1Ç.j“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÔÈ‚¨msg_type¡9§payload“ÈAk”Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ;Ç8j“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ
+‘Çe’¢44¡3ÇÕƒ¨msg_type¡1§payloadÇ´f“€Ù\return value => {
+    Bonito.update_node_attribute(Bonito.lookup_node("5"), "max", value);
+}ÙR/home/runner/work/Bonito.jl/Bonito.jl/src/rendering/hyperscript_integration.jl:121£obsÇh¢44Èmk”Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇLÇIj“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ“×e’¢39“Çe’¢41Çe’¢40Èï‚¨msg_type¡2§payloadÈ×f“ƒ³5705730915577624191Çh¢41³6161065281371301141Çh¢39´16714817548705760656Çh¢40ÚI{const e=Bonito.lookup_node("5");if(e){e["oninput"]=(event)=> {
+    const idx = event.srcElement.valueAsNumber;
+    if (idx !== __lookup_interpolated('16714817548705760656').value) {
+        __lookup_interpolated('16714817548705760656').notify(idx)
+        if (Bonito.is_no_connection()) {
+            const vals = __lookup_interpolated('6161065281371301141').value;
+            __lookup_interpolated('5705730915577624191').notify(vals[idx - 1], true);
+        }
+    }
+}}else{console.warn('Bonito: skip '+"oninput"+' from '+"/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:405")}}Ù8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:405ÈCk”Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ;Ç8j“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ
+‘Çe’¢45¡1Ç×ƒ¨msg_type¡1§payloadÇ¶f“€Ù^return value => {
+    Bonito.update_node_attribute(Bonito.lookup_node("5"), "value", value);
+}ÙR/home/runner/work/Bonito.jl/Bonito.jl/src/rendering/hyperscript_integration.jl:121£obsÇh¢45Èšk”Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ1Ç.j“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÔÈ7‚¨msg_type¡2§payloadÈf“³5817232936847359626¢41ƒ¡3’ÈYk”Ù$ec5cc44c-78a0-471b-b91c-897772e29497£subÇ1Ç.j“Ù$ec5cc44c-78a0-471b-b91c-897772e29497£subÔÈö‡¨msg_type¢12¤htmlÈui“£div’ÇOi“£div‘Çi“¥style‘ ®data-jscall-id¢22‚®data-jscall-id¢21¥style°display:contentsÇ™i“£div‘Çfi“¤span‘ÇIi“¤span‘¡9ƒ®data-jscall-id¢24¥classªtext-plain¥styleµwhite-space: pre-wrap®data-jscall-id¢20‚®data-jscall-id¢23¥style°display:contents„®data-jscall-idºsubsession-application-dom¢idÙ$ec5cc44c-78a0-471b-b91c-897772e29497¥class¯bonito-fragment¥style°display:contents¨messagesªsession_idÙ$ec5cc44c-78a0-471b-b91c-897772e29497§replaceÂ®session_status£sub±dom_node_selector¡7Ç¸k”Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇlÇij“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ;‘Ç7j“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ	‘Çe’¢41ÀÇƒ¨msg_type¡0§payload¢id¢41¡1’È k”Ù$93e2c966-99a2-451f-9af6-3257a38fb050£subÇ1Ç.j“Ù$93e2c966-99a2-451f-9af6-3257a38fb050£subÔÈ½‡¨msg_type¢12¤htmlÈ<i“£div’ÇOi“£div‘Çi“¥style‘ ®data-jscall-id¢14‚®data-jscall-id¢13¥style°display:contentsÇ`i“£div‘Ç-i“¢h1‘´hello from slider: 1®data-jscall-id¢12‚®data-jscall-id¢15¥style°display:contents„®data-jscall-idºsubsession-application-dom¢idÙ$93e2c966-99a2-451f-9af6-3257a38fb050¥class¯bonito-fragment¥style°display:contents¨messagesªsession_idÙ$93e2c966-99a2-451f-9af6-3257a38fb050§replaceÂ®session_status£sub±dom_node_selector¡7Ç¸k”Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇlÇij“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ;‘Ç7j“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ	‘Çe’¢41ÀÇƒ¨msg_type¡0§payload¢id¢41¡2’ÈDk”Ù$b986153a-0346-4ab9-8a15-9c633e147ecd£subÇ1Ç.j“Ù$b986153a-0346-4ab9-8a15-9c633e147ecd£subÔÈá‡¨msg_type¢12¤htmlÈ`i“£div’ÇOi“£div‘Çi“¥style‘ ®data-jscall-id¢18‚®data-jscall-id¢17¥style°display:contentsÇ„i“£div‘ÇQi“£imgƒ®data-jscall-id¢16£srcÙ&https://docs.makie.org/stable/logo.svg¥width¥200px‚®data-jscall-id¢19¥style°display:contents„®data-jscall-idºsubsession-application-dom¢idÙ$b986153a-0346-4ab9-8a15-9c633e147ecd¥class¯bonito-fragment¥style°display:contents¨messagesªsession_idÙ$b986153a-0346-4ab9-8a15-9c633e147ecd§replaceÂ®session_status£sub±dom_node_selector¡7Ç¸k”Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇlÇij“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ;‘Ç7j“Ù$b4d5040e-d311-4321-90e4-6ea3b697d3cc£subÇ	‘Çe’¢41ÀÇƒ¨msg_type¡0§payload¢id¢41ÚÅBonito.fetch_binary('bonito/bin/0a11d8d519d77b726523a97993e4e5301eed06a3-5382034909735527887.bin').then(binary => {
+    const widget_statemaps = __lookup_interpolated('5817232936847359626')
+    console.log('Widget statemaps:', widget_statemaps)
+    const observables = Bonito.decode_binary(binary, false);
+    // Set up individual listeners for each observable
+    observables.forEach((obs, idx) => {
+        obs.on(value => {
+            const obs_states = widget_statemaps[obs.id]
+            const key = Bonito.generate_state_key(value);
+            const messages = obs_states[key];
+            if (messages){
+                messages.forEach(Bonito.process_message)
+            }
+        });
+    });
+
+})
+Ù7/home/runner/work/Bonito.jl/Bonito.jl/src/export.jl:236

@@ -1,0 +1,5 @@
+ÈÇk”Ù$82dca781-be09-457b-b055-21c3ab5d91a3£subÇ1Ç.j“Ù$82dca781-be09-457b-b055-21c3ab5d91a3£subÔÈd‘È_k”Ù$82dca781-be09-457b-b055-21c3ab5d91a3£subÇ1Ç.j“Ù$82dca781-be09-457b-b055-21c3ab5d91a3£subÔÇý‚¨msg_type¡2§payloadÇæf“€ÙÖimport('https://esm.sh/v133/leaflet@1.9.4/es2022/leaflet.mjs').then(L=> {
+    const map = L.map('map').setView([51.505, -0.09], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+})
+«index.md:70
