@@ -65,42 +65,10 @@ function update_nocycle!(obs::Observable, @nospecialize(value), session::Union{S
     return
 end
 
-# on & map versions that deregister when session closes!
-# Not specialized on the callback or the observable: they only pass them on, and
-# a copy per callback type was compiled for every `on(session, obs) do ... end`.
-Base.@nospecializeinfer function Observables.on(@nospecialize(f), session::Session, @nospecialize(observable::Observable); update=false)
-    to_deregister = @lock deletion_lock(session) let
-        listener = on(f, observable)
-        isclosed(session) ? off(listener) : push!(session.deregister_callbacks, listener)
-        listener
-    end
-    update && f(observable[])
-    return to_deregister
-end
-
-function Observables.onany(f, session::Session, observables::Observable...)
-    return @lock deletion_lock(session) let
-        listeners = onany(f, observables...)
-        isclosed(session) ? foreach(off, listeners) : append!(session.deregister_callbacks, listeners)
-        return listeners
-    end
-end
-
-Base.@nospecializeinfer function Base.map!(@nospecialize(f), session::Session, @nospecialize(result::AbstractObservable), @nospecialize(os...); update::Bool=true)
-    callback = Observables.MapCallback(f, result, os)
-    for o in os
-        o isa AbstractObservable && on(callback, session, o)
-    end
-    update && callback(nothing)
-    return result
-end
-
-@inline function Base.map(f::F, session::Session, arg1::AbstractObservable, args...; ignore_equal_values=false) where {F}
-    # note: the @inline prevents de-specialization due to the splatting
-    obs = Observable(f(arg1[], map(Observables.to_value, args)...); ignore_equal_values=ignore_equal_values)
-    map!(f, session, obs, arg1, args...; update=false)
-    return obs
-end
+# `on(f, session, obs)`, `onany`, `map!` and `map` with a session as owner register their
+# listeners with its lifetime, which `free(session)` closes
+Observables.lifetime(session::Session) = session.lifetime
+Observables.@lifetime_owner Session
 
 function jsrender(session::Session, obs::Observable)
     # display:contents makes this wrapper transparent to flex/grid layout —

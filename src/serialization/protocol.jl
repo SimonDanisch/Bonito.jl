@@ -233,6 +233,7 @@ function process_message(session::Session, data::AbstractDict)
                         # individual sub's cache is already cleared by
                         # `free(sub)` above.
                         open!(sub.connection)
+                        sub.lifetime = Observables.ObservableLifetime(; lock=root.deletion_lock)
                         sub.status = OPEN
                         update_subsession_dom!(sub, data["replace"], app)
                     end
