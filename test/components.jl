@@ -88,3 +88,49 @@ end
     flag[] = false
     @test Bonito.wait_for(() -> attributes() == [false, "false", "false"]) == :success
 end
+
+struct KeyedListTestRow
+    id::String
+    label::String
+end
+
+Bonito.jsrender(session::Session, row::KeyedListTestRow) =
+    Bonito.jsrender(session, DOM.span(row.label; class = "keyed-list-test-row"))
+
+@testset "KeyedList ignores a delayed insertion after removing its key" begin
+    items = Observable(KeyedListTestRow[])
+    app = App(() -> DOM.div(Bonito.KeyedList(items; key = row -> row.id)))
+    display(edisplay, app)
+    Bonito.wait_for_ready(app)
+    session = app.session[]
+    attached = Bonito.wait_for() do
+        evaljs_value(session, js"Boolean(document.querySelector('.bonito-keyed-list')?.bonitoKeyedList?.insertItem)")
+    end
+    @test attached == :success
+    evaljs_value(session, js"""(() => {
+        const list = document.querySelector('.bonito-keyed-list').bonitoKeyedList;
+        list.testInserts = [];
+        list.testDeliver = list.insertItem.bind(list);
+        list.insertItem = (...args) => list.testInserts.push(args);
+        return true;
+    })()""")
+    function queued()
+        evaljs_value(session, js"document.querySelector('.bonito-keyed-list').bonitoKeyedList.testInserts.length")
+    end
+    items[] = [KeyedListTestRow("same", "stale")]
+    @test Bonito.wait_for(() -> queued() == 1) == :success
+    items[] = KeyedListTestRow[]
+    items[] = [KeyedListTestRow("same", "current")]
+    @test Bonito.wait_for(() -> queued() == 2) == :success
+    rows = evaljs_value(session, js"""(() => {
+        const list = document.querySelector('.bonito-keyed-list').bonitoKeyedList;
+        for (const args of list.testInserts.reverse()) list.testDeliver(...args);
+        return [...document.querySelectorAll('.keyed-list-test-row')].map(row => row.textContent);
+    })()""")
+    @test rows == ["current"]
+    items[] = KeyedListTestRow[]
+    removed = Bonito.wait_for() do
+        evaljs_value(session, js"document.querySelectorAll('.keyed-list-test-row').length") == 0
+    end
+    @test removed == :success
+end
