@@ -85,6 +85,42 @@ end
 
 @testset "session proxy" begin
 
+    @testset "remote output mount releases its session and assets" begin
+        server = Server("127.0.0.1", 0)
+        host = Session(CaptureConnection(); asset_server=HTTPAssetServer(server), compression_enabled=false)
+        proxy = Bonito.listen_proxy(host)
+        ready = Channel{Bonito.WorkerProxy}(1)
+        worker = @async Bonito.serve_proxy(proxy.address, proxy.prefix, proxy.compression) do bridge
+            Bonito.register_app!(bridge, "value", App() do session
+                file = BinaryAsset(UInt8[1, 2, 3], "application/octet-stream")
+                DOM.a("rendered remotely"; href=url(session, file))
+            end)
+            put!(ready, bridge)
+        end
+        try
+            connected = timedwait(() -> isready(ready), 10) === :ok
+            @test connected
+            connected || error("Worker proxy did not connect")
+            bridge = take!(ready)
+            ref = Bonito.RemoteAppRef(proxy, "value")
+            output, dom = Bonito.render_subsession(host, ref; init=false)
+            @test occursin("rendered remotely", sprint(show, dom))
+            @test isempty(bridge.apps)
+            @test length(bridge.session.children) == 1
+            @test !isempty(proxy.assets.files)
+            Bonito.detach_subsession!(output)
+            @test length(bridge.session.children) == 1
+            close(output)
+            @test Bonito.wait_for(() -> isempty(bridge.session.children) && isempty(proxy.assets.files)) === :success
+        finally
+            close(proxy)
+            close(host)
+            close(server)
+            @test timedwait(() -> istaskdone(worker), 10) === :ok
+            istaskdone(worker) && wait(worker)
+        end
+    end
+
     @testset "namespacing: proxied ids are prefixed, normal ids are not" begin
         normal = Session(CaptureConnection(); compression_enabled=false)
         @test id_prefix(connection(normal)) == ""

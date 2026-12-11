@@ -70,6 +70,7 @@ using JSON
 include("server-defaults.jl")
 
 include("serialization/serialization.jl")
+include("connection/remote-app.jl")
 
 include("util.jl")
 include("widgets.jl")
@@ -107,6 +108,7 @@ export interactive_server
 export ChoicesBox, ChoicesJSParams
 export ProtectedRoute, User, SingleUser, AbstractPasswordStore, FolderServer
 export ConnectionIndicator, AbstractConnectionIndicator
+public RemoteAppRef, listen_proxy, serve_proxy, register_app!, release_remote_app!
 export get_metadata, set_metadata!
 export cleanup_globals
 export RichText, TerminalOutput, ANSI_CSS, ansi_to_html, has_ansi_codes, append_html!
