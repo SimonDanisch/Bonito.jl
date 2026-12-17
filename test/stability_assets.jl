@@ -230,17 +230,19 @@ end
 end
 
 @testset "B18 record_states restores widget values" begin
-    s = Bonito.Slider(1:10; value=3)
-    before = s.value[]
-    @test before == 3
-    session = new_root()
-    dom = DOM.div(s)
-    Bonito.record_states(session, dom)
-    # After recording every state, the widget must be back at its original value
-    # (previously it was left at last(value_range) == 10).
-    @test s.index[] == 3
-    @test s.value[] == before
-    close(session)
+    for (values, start) in ((1:10, 3), (3:3, 3))
+        slider = Bonito.Slider(values; value=start)
+        session = new_root()
+        derived = Observable(2 * start; ignore_equal_values=true)
+        on(session, slider.value) do value
+            derived[] = 2 * value
+        end
+        Bonito.record_states(session, DOM.div(slider, derived))
+        @test slider.index[] == findfirst(==(start), values)
+        @test slider.value[] == start
+        @test derived[] == 2 * start
+        close(session)
+    end
 end
 
 @testset "B19 Dropdown clamps index when options shrink" begin

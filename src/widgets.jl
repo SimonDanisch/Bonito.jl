@@ -1170,7 +1170,7 @@ function Bonito.jsrender(session::Session, fi::FileInput)
             $(fi.value).notify(files);
         }
     }"""
-    return DOM.input(; type="file", onchange=onchange, multiple=fi.multiple)
+    return jsrender(session, DOM.input(; type="file", onchange=onchange, multiple=fi.multiple))
 end
 
 # ChoicesBox

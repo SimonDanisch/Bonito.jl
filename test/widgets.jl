@@ -1,6 +1,32 @@
 # checkbox_handler, dropdown_handler, table_handler, empty_table_handler,
 # missing_values_table_handler defined in test_helpers.jl
 
+@testset "FileInput sends selected files to Julia (#300)" begin
+    selections = (Observable(String[]), Observable(String[]))
+    handler = (session, request) -> DOM.div(
+        DOM.div(FileInput(selections[1]; multiple=false); id="single-file"),
+        DOM.div(FileInput(selections[2]; multiple=true); id="multiple-files"),
+    )
+    testsession(handler; port=0) do app
+        for (selector, selection, count) in zip(("#single-file", "#multiple-files"), selections, (1, 2))
+            @test run(app.window, """
+                (() => {
+                    const input = document.querySelector('$selector input[type=file]');
+                    const files = new DataTransfer();
+                    for (let i = 0; i < $count; i++) {
+                        files.items.add(new File(['file contents'], 'file-' + i + '.txt'));
+                    }
+                    input.files = files.files;
+                    input.dispatchEvent(new Event('change', {bubbles: true}));
+                    return input.multiple === ($count > 1);
+                })()
+                """)
+            @test Bonito.wait_for(() -> length(selection[]) == count &&
+                all(url -> startswith(url, "blob:"), selection[]); timeout=5) == :success
+        end
+    end
+end
+
 testsession(checkbox_handler, port=8558) do app
     checkbox1_jl = children(app.dom)[1]
     checkbox2_jl = children(app.dom)[2]
