@@ -187,40 +187,48 @@ function record_states(session::Session, dom::Hyperscript.Node)
     widget_statemaps = Dict{String, Dict{String, Vector{SerializedMessage}}}()
 
     while_disconnected(session) do
-        for (widget_idx, (widget, obs)) in enumerate(zip(widgets, widget_observables))
+        for (widget, obs) in zip(widgets, widget_observables)
             widget_id = obs.id
             widget_statemap = Dict{String, Vector{SerializedMessage}}()
             widget_id_set = Set([widget_id])
 
-            # Snapshot the current value so we can restore it after
-            # sweeping through `value_range` — otherwise every widget
-            # observable is silently left holding `last(value_range(widget))`
-            # once export finishes.
-            saved_value = obs.val
+            saved_value = obs[]
+            saved_in_range = false
+            restored = false
 
-            # Record each state for this widget
-            try
-                for state in value_range(widget)
-                    # Set this widget to the state we want to record
-                    obs.val = state
-                    # Use generate_state_key for consistency with JavaScript
-                    key = generate_state_key(state)
-                    try
-                        widget_statemap[key] = record_values(session, widget_id_set) do
-                            notify(obs)
-                            for f in post_notify_callbacks
-                                f()
-                            end
+            function record_state(state)
+                obs.val = state
+                key = generate_state_key(state)
+                try
+                    widget_statemap[key] = record_values(session, widget_id_set) do
+                        notify(obs)
+                        for f in post_notify_callbacks
+                            f()
                         end
-                    catch e
-                        @warn "Error while recording state $key for widget $widget_id" exception=(e, Base.catch_backtrace())
-                        continue
+                    end
+                    return true
+                catch e
+                    @warn "Error while recording state $key for widget $widget_id" exception=(e, Base.catch_backtrace())
+                    return false
+                end
+            end
+
+            try
+                # Equality-filtered outputs may emit no updates if we record
+                # the starting value before the widget has moved. Record the
+                # return to that value after the other states.
+                for state in value_range(widget)
+                    if isequal(state, saved_value)
+                        saved_in_range = true
+                    else
+                        record_state(state)
                     end
                 end
+                restored = saved_in_range && record_state(saved_value)
             finally
-                # Restore the widget to its pre-export value (notify so any
-                # Julia-side derived observables recompute).
-                obs[] = saved_value
+                if !restored || obs[] !== saved_value
+                    obs[] = saved_value
+                end
             end
 
             widget_statemaps[widget_id] = widget_statemap
