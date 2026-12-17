@@ -53,14 +53,15 @@ end
 Apply a browser update and notify Julia listeners without echoing it to JavaScript.
 """
 function update_nocycle!(obs::Observable, @nospecialize(value), session::Union{Session,Nothing}=nothing)
+    converted = convert(eltype(obs), value)
     snapshot() = begin
-        obs.val = value
+        obs.val = converted
         copy(Observables.listeners(obs))
     end
     callbacks = session === nothing ? snapshot() : lock(snapshot, deletion_lock(session))
     for (prio, f) in callbacks
         f isa JSUpdateObservable && continue
-        Base.invokelatest(f, value)
+        Base.invokelatest(f, converted)
     end
     return
 end

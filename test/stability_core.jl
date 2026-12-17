@@ -94,6 +94,22 @@ end
     @test obs[] == 42
 end
 
+@testset "Browser updates notify Julia listeners with the stored type (#249)" begin
+    s = ready_mock_session()
+    payload = UInt8(2)
+    for (obs, expected) in ((Observable(0), Int(2)), (Observable{Any}(0), payload))
+        Bonito.add_cached!(() -> register_observable!(s, obs), s, Dict{String,Any}(), obs)
+        seen = Any[]
+        on(value -> push!(seen, value), s, obs)
+        bytes = MsgPack.pack(Dict("msg_type" => UpdateObservable, "id" => cache_key(s, obs), "payload" => payload))
+        process_message(s, bytes)
+        @test obs[] === expected
+        @test only(seen) === expected
+    end
+    @test isempty(s.connection.writes)
+    close(s)
+end
+
 @testset "bound globals isolate browser updates and session lifetimes" begin
     source = Observable(0)
     first_root, second_root = ready_mock_session(), ready_mock_session()
