@@ -15,8 +15,10 @@ render_node(dom::WasmDOM, session::Session, node::Node) = PageNode(build!(sessio
 Make the page's element of `node`, with its attributes and children.
 """
 function build!(session::Session, dom::WasmDOM, node::Node)
-    element = element!(dom, Hyperscript.tag(node))
-    for (name, value) in Hyperscript.attrs(node)
+    attributes = Hyperscript.attrs(node)
+    element = element!(dom, Hyperscript.tag(node), get(attributes, "juliasvgnode", false) === true)
+    for (name, value) in attributes
+        name == "juliasvgnode" && continue
         # (text, the most common value, without a dispatch)
         value isa String ? operate!(dom, DOMOperation.SETATTRIBUTE, element, name, value) :
                            attribute!(session, dom, element, name, value)
@@ -100,7 +102,6 @@ function update_session_dom!(session::Session, parent::PageNode, value, scope::W
 end
 
 struct PageChild
-    parent::Int32
     node::Int32
     owner::WasmScope
     scope::WasmScope
@@ -118,16 +119,16 @@ function on_dom(f, session::Session, ::PageNode, observable::Observable)
     return observer
 end
 
-function remove_child!(session::Session, child::PageChild)
+function update_children!(session::Session, parent::PageNode, removed, moved)
     dom = page_dom(session)
-    remove_child!(dom, child.node)
-    delete!(child.owner.children, child.scope)
-    release!(dom, child.scope)
-    return nothing
-end
-
-function move_child!(session::Session, child::PageChild, after)
-    insert_child!(page_dom(session), child.parent, child.node, child_handle(after))
+    for child in removed
+        remove_child!(dom, child.node)
+        delete!(child.owner.children, child.scope)
+        release!(dom, child.scope)
+    end
+    for (child, after) in moved
+        insert_child!(dom, parent.handle, child.node, child_handle(after))
+    end
     return nothing
 end
 
@@ -146,7 +147,7 @@ function insert_child!(session::Session, parent::PageNode, after, value)
         rethrow()
     end
     insert_child!(dom, parent.handle, node, child_handle(after))
-    return PageChild(parent.handle, node, owner, scope)
+    return PageChild(node, owner, scope)
 end
 
 """
@@ -159,19 +160,31 @@ value for as long as it is shown, styles, or what an event does (a
 # (anything else as text, as Bonito's `attribute_render` has it)
 attribute!(::Session, dom::WasmDOM, element::Int32, name::String, value) =
     operate!(dom, DOMOperation.SETATTRIBUTE, element, name, string(value))
-attribute!(::Session, dom::WasmDOM, element::Int32, name::String, value::Bool) =
-    operate!(dom, DOMOperation.SETFLAG, element, name, value)
+function attribute!(::Session, dom::WasmDOM, element::Int32, name::String, value::Bool)
+    if is_boolean_attribute(name)
+        return operate!(dom, DOMOperation.SETFLAG, element, name, value)
+    end
+    return operate!(dom, DOMOperation.SETATTRIBUTE, element, name, string(value))
+end
 attribute!(::Session, ::WasmDOM, ::Int32, ::String, ::Nothing) = nothing
 attribute!(session::Session, dom::WasmDOM, element::Int32, name::String, asset::AbstractAsset) =
     operate!(dom, DOMOperation.SETATTRIBUTE, element, name, url(session, asset))
 
 function attribute!(session::Session, dom::WasmDOM, element::Int32, name::String, observable::Observable)
-    # (a property of the element, which the attribute only starts with)
-    set(value) = name in ("value", "checked", "selectedIndex") && !(value isa Bool) ?
-                 operate!(dom, DOMOperation.SETPROPERTY, element, name, string(value)) :
-                 attribute!(session, dom, element, name, value)
-    set(observable[])
-    push!(current_scope(dom).observers, on(set, observable))
+    # An HTML attribute seeds the default checked state. Later writes change
+    # the live property, including after the user has interacted with the input.
+    if name == "checked"
+        attribute!(session, dom, element, name, observable[])
+        set(value::Union{Nothing,Bool}) = operate!(dom, DOMOperation.SETBOOLPROPERTY, element, name, value === true)
+        set(value) = operate!(dom, DOMOperation.SETPROPERTY, element, name, string(value))
+        push!(current_scope(dom).observers, on(set, observable))
+    else
+        set_value(value) = name in ("value", "selectedIndex") && !(value isa Bool) ?
+            operate!(dom, DOMOperation.SETPROPERTY, element, name, string(value)) :
+            attribute!(session, dom, element, name, value)
+        set_value(observable[])
+        push!(current_scope(dom).observers, on(set_value, observable))
+    end
     return nothing
 end
 

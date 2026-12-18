@@ -98,7 +98,8 @@ end
 #   REMOVE node               CLEAR node
 #   RELEASE count nodes...    LISTEN node event listener what stop (see PageListener)
 #   MOUNT node                STYLE 0 rules (CSS for the page's head)
-#   ADDCLASS node class
+#   ADDCLASS node class       SVG_ELEMENT node tag
+#   SETBOOLPROPERTY node name on
 module DOMOperation
 @enum Operation::Int32 begin
     ELEMENT = 1
@@ -116,6 +117,8 @@ module DOMOperation
     MOUNT
     STYLE
     ADDCLASS
+    SVG_ELEMENT
+    SETBOOLPROPERTY
 end
 end
 
@@ -224,9 +227,9 @@ function new_handle!(dom::WasmDOM)
     return dom.next_handle += one(Int32)
 end
 
-function element!(dom::WasmDOM, tag::String)
+function element!(dom::WasmDOM, tag::String, svg::Bool)
     node = new_handle!(dom)
-    operate!(dom, DOMOperation.ELEMENT, node, tag)
+    operate!(dom, svg ? DOMOperation.SVG_ELEMENT : DOMOperation.ELEMENT, node, tag)
     push!(current_scope(dom).handles, node)
     return node
 end

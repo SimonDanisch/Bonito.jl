@@ -3950,8 +3950,20 @@ class DOMChildren {
     }
     move(id, after) {
         const node = this.#nodes.get(id);
-        const before = after === null ? this.#parent.firstChild : this.#nodes.get(after).nextSibling;
+        const before = after === 0 ? this.#parent.firstChild : this.#nodes.get(after).nextSibling;
         if (node !== before) move_dom_node(node, this.#parent, before);
+    }
+    update(removals, moves) {
+        for (const id of removals)this.remove(id);
+        let after = 0;
+        for (const id of moves){
+            if (id <= 0) {
+                after = -id;
+            } else {
+                this.move(id, after);
+                after = id;
+            }
+        }
     }
     mount(id, node) {
         const current = this.#nodes.get(id);
@@ -4526,4 +4538,3 @@ const Bonito = {
 window.Bonito = Bonito;
 export { mod1 as Protocol, base64decode1 as base64decode, base64encode1 as base64encode, decode_binary1 as decode_binary, encode_binary1 as encode_binary, decode_base64_message1 as decode_base64_message, fetch_binary as fetch_binary, on_refused as on_refused, load_script as load_script, mod2 as Connection, send_error1 as send_error, send_warning1 as send_warning, process_message1 as process_message, on_connection_open1 as on_connection_open, on_connection_close1 as on_connection_close, on_connection_connecting1 as on_connection_connecting, on_connection_expired1 as on_connection_expired, send_close_session1 as send_close_session, send_pingpong1 as send_pingpong, register_connection_indicator1 as register_connection_indicator, unregister_connection_indicator1 as unregister_connection_indicator, set_no_connection1 as set_no_connection, is_no_connection1 as is_no_connection, ConnectionStatus1 as ConnectionStatus, mod as Sessions, init_session1 as init_session, free_session1 as free_session, lock_loading1 as lock_loading, move_dom_node1 as move_dom_node, lookup_node1 as lookup_node, update_node_attribute as update_node_attribute, update_dom_node as update_dom_node, lookup_global_object1 as lookup_global_object, update_or_replace1 as update_or_replace, onany as onany, OBJECT_FREEING_LOCK1 as OBJECT_FREEING_LOCK, can_send_to_julia1 as can_send_to_julia, free_object1 as free_object, send_to_julia1 as send_to_julia, throttle_function as throttle_function };
 export { generate_state_key as generate_state_key };
-

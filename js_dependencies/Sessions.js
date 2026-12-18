@@ -460,8 +460,21 @@ class DOMChildren {
 
     move(id, after) {
         const node = this.#nodes.get(id);
-        const before = after === null ? this.#parent.firstChild : this.#nodes.get(after).nextSibling;
+        const before = after === 0 ? this.#parent.firstChild : this.#nodes.get(after).nextSibling;
         if (node !== before) move_dom_node(node, this.#parent, before);
+    }
+
+    update(removals, moves) {
+        for (const id of removals) this.remove(id);
+        let after = 0;
+        for (const id of moves) {
+            if (id <= 0) {
+                after = -id;
+            } else {
+                this.move(id, after);
+                after = id;
+            }
+        }
     }
 
     mount(id, node) {

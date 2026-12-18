@@ -10,7 +10,8 @@
 // the operations, numbered as `DOMOperation` in wasm_dom.jl
 const ELEMENT = 1, TEXTNODE = 2, SETTEXT = 4, SETATTRIBUTE = 5, SETFLAG = 6,
       SETPROPERTY = 7, APPEND = 8, INSERTAFTER = 9, REMOVE = 10, CLEAR = 11, RELEASE = 12,
-      LISTEN = 13, MOUNT = 14, STYLE = 15, ADDCLASS = 16;
+      LISTEN = 13, MOUNT = 14, STYLE = 15, ADDCLASS = 16, SVG_ELEMENT = 17,
+      SETBOOLPROPERTY = 18;
 
 const nodes = [null];  // 0 is no node
 
@@ -50,6 +51,7 @@ export const functions = {
             i += 2;
             switch (operation) {
                 case ELEMENT: nodes[node] = document.createElement(text()); break;
+                case SVG_ELEMENT: nodes[node] = document.createElementNS("http://www.w3.org/2000/svg", text()); break;
                 case TEXTNODE: nodes[node] = document.createTextNode(text()); break;
                 // a text node's value, or an element's text
                 case SETTEXT: {
@@ -63,6 +65,7 @@ export const functions = {
                 case SETFLAG: { const name = text(); nodes[node].toggleAttribute(name, op[i++] !== 0); break; }
                 // a property of the element (`value` of an input), which the attribute only starts with
                 case SETPROPERTY: { const name = text(); nodes[node][name] = text(); break; }
+                case SETBOOLPROPERTY: { const name = text(); nodes[node][name] = op[i++] !== 0; break; }
                 case APPEND: nodes[node].appendChild(nodes[op[i++]]); break;
                 // a node into `node` right after `after`, first for 0: where a keyed list puts an item
                 case INSERTAFTER: {

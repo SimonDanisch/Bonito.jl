@@ -46,6 +46,9 @@ const functions = {
                 case 1:
                     nodes[node] = document.createElement(text());
                     break;
+                case 17:
+                    nodes[node] = document.createElementNS("http://www.w3.org/2000/svg", text());
+                    break;
                 case 2:
                     nodes[node] = document.createTextNode(text());
                     break;
@@ -72,6 +75,12 @@ const functions = {
                     {
                         const name = text();
                         nodes[node][name] = text();
+                        break;
+                    }
+                case 18:
+                    {
+                        const name = text();
+                        nodes[node][name] = op[i++] !== 0;
                         break;
                     }
                 case 8:

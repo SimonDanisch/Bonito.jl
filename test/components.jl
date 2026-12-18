@@ -155,4 +155,34 @@ Bonito.jsrender(session::Session, row::KeyedListTestRow) =
         evaljs_value(session, js"document.querySelectorAll('.keyed-list-test-row').length") == 0
     end
     @test removed == :success
+
+    items[] = [KeyedListTestRow(string(i), string(i)) for i in 1:64]
+    @test Bonito.wait_for(() ->
+        evaljs_value(session, js"document.querySelectorAll('.keyed-list-test-row').length") == 64
+    ) == :success
+    evaljs_value(session, js"""(() => {
+        const container = document.querySelector('.bonito-keyed-list');
+        const list = container.bonitoDOMChildren;
+        const update = list.update.bind(list);
+        list.originalRows = [...container.children];
+        list.updates = 0;
+        list.update = (...args) => {
+            list.updates++;
+            update(...args);
+        };
+        return true;
+    })()""")
+    order = [1:8; 32:-1:9; 33:40; 63:-1:41]
+    items[] = items[][order]
+    bulk_updated = Bonito.wait_for() do
+        evaljs_value(session, js"""(() => {
+            const container = document.querySelector('.bonito-keyed-list');
+            const list = container.bonitoDOMChildren;
+            const rows = [...container.children];
+            const order = $order;
+            return list.updates === 1 && rows.length === order.length &&
+                rows.every((row, i) => row === list.originalRows[order[i] - 1]);
+        })()""")
+    end
+    @test bulk_updated === :success
 end

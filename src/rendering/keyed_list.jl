@@ -98,12 +98,14 @@ function jsrender(session::Session, list::KeyedList{T}) where {T}
         keys == previous[] && return nothing
 
         change = diff_keyed_list(previous[], keys)
-        for key in change.removes
-            remove_child!(session, pop!(mounted, key))
+        if !isempty(change.removes) || !isempty(change.moves)
+            removed = (mounted[key] for key in change.removes)
+            moved = ((mounted[key], isnothing(after) ? nothing : mounted[after])
+                     for (key, after) in change.moves)
+            update_children!(session, parent, removed, moved)
         end
-        for (key, after) in change.moves
-            predecessor = isnothing(after) ? nothing : mounted[after]
-            move_child!(session, mounted[key], predecessor)
+        for key in change.removes
+            delete!(mounted, key)
         end
         try
             for (key, after) in change.inserts

@@ -23,8 +23,11 @@ mutable struct MockNode
     children::Vector{MockNode}
     parent::Union{Nothing,MockNode}
     listeners::Dict{String,UInt32}
+    svg::Bool
+    flags::Dict{String,Bool}
 end
-MockNode(tag, text = "") = MockNode(tag, text, Dict{String,String}(), MockNode[], nothing, Dict{String,UInt32}())
+MockNode(tag, text = ""; svg = false) =
+    MockNode(tag, text, Dict{String,String}(), MockNode[], nothing, Dict{String,UInt32}(), svg, Dict{String,Bool}())
 
 textof(node::MockNode) = node.tag == "#text" ? node.text : join(textof.(node.children))
 
@@ -73,8 +76,8 @@ function apply!(page::MockPage, operations::Vector{Float64})
     while i <= length(operations)
         operation = Op.Operation(Int32(number()))
         h = Int(number())
-        if operation == Op.ELEMENT
-            page[h] = MockNode(text())
+        if operation in (Op.ELEMENT, Op.SVG_ELEMENT)
+            page[h] = MockNode(text(); svg = operation == Op.SVG_ELEMENT)
         elseif operation == Op.TEXTNODE
             page[h] = MockNode("#text", text())
         elseif operation == Op.SETTEXT
@@ -86,6 +89,9 @@ function apply!(page::MockPage, operations::Vector{Float64})
         elseif operation == Op.SETFLAG
             name = text()
             number() != 0 ? (node(h).attributes[name] = "") : delete!(node(h).attributes, name)
+        elseif operation == Op.SETBOOLPROPERTY
+            name = text()
+            node(h).flags[name] = number() != 0
         elseif operation == Op.APPEND
             parent = node(h)
             insert!(page, parent, node(number()), length(parent.children) + 1)
@@ -248,7 +254,9 @@ end
     checkbox = Bonito.Checkbox(false; id = "check")
     slider = Bonito.Slider(1:10; id = "slide")
     dynamic = Observable{Any}("Plain text")
-    app = App(() -> DOM.div(button, textfield, checkbox, slider, DOM.div(dynamic; id="dynamic")))
+    flag = Observable(false)
+    svg = Bonito.SVG.svg(Bonito.SVG.circle(; id="circle", r=10); id="svg")
+    app = App(() -> DOM.div(button, textfield, checkbox, slider, svg, DOM.div(dynamic; id="dynamic", ariaHidden=flag)))
     served = @async Bonito.serve(app, page; runner = Bonito.MainThread())
     @test eventually(() -> byid(page, "slide") !== nothing)
     @test textof(byid(page, "go")) == "Go"
@@ -261,6 +269,16 @@ end
     @test eventually(() -> textfield.value[] == "typed")
     event!(page, byid(page, "check"), "change", "true")
     @test eventually(() -> checkbox.value[] == true)
+    @test eventually(() -> get(byid(page, "check").flags, "checked", false))
+    checkbox.value[] = false
+    @test eventually(() -> byid(page, "check").flags["checked"] === false)
+    @test !haskey(byid(page, "check").attributes, "checked")
+    @test byid(page, "svg").svg
+    @test byid(page, "circle").svg
+    @test !haskey(byid(page, "circle").attributes, "juliasvgnode")
+    @test byid(page, "dynamic").attributes["aria-hidden"] == "false"
+    flag[] = true
+    @test eventually(() -> byid(page, "dynamic").attributes["aria-hidden"] == "true")
     event!(page, byid(page, "slide"), "input", "4")
     @test eventually(() -> slider.value[] == 4)
     @test textof(byid(page, "dynamic")) == "Plain text"
