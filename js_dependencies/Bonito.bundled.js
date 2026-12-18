@@ -3924,6 +3924,60 @@ function lookup_node(node_id) {
     const created = CREATED_NODES.get(node_id);
     return created === undefined ? null : created.deref() ?? null;
 }
+function send_warning(message) {
+    console.warn(message);
+    send_to_julia({
+        msg_type: JavascriptWarning,
+        message: message
+    });
+}
+function send_close_session(session, subsession) {
+    send_to_julia({
+        msg_type: CloseSession,
+        session,
+        subsession
+    });
+}
+class DOMChildren {
+    #parent;
+    #nodes = new Map();
+    constructor(parent){
+        this.#parent = parent;
+    }
+    insert(id, after) {
+        this.#nodes.set(id, document.createComment(""));
+        this.move(id, after);
+    }
+    move(id, after) {
+        const node = this.#nodes.get(id);
+        const before = after === null ? this.#parent.firstChild : this.#nodes.get(after).nextSibling;
+        if (node !== before) move_dom_node(node, this.#parent, before);
+    }
+    mount(id, node) {
+        const current = this.#nodes.get(id);
+        if (current === node) return;
+        if (current?.nodeType !== Node.COMMENT_NODE) {
+            send_close_session(node.id, "delete");
+            return;
+        }
+        current.replaceWith(node);
+        this.#nodes.set(id, node);
+    }
+    remove(id) {
+        const node = this.#nodes.get(id);
+        this.#nodes.delete(id);
+        node.remove();
+        if (node.id) send_close_session(node.id, "delete");
+    }
+}
+function dom_children(parent) {
+    if (parent) return parent.bonitoDOMChildren ??= new DOMChildren(parent);
+}
+function mount_dom_child(parent, id, node) {
+    const children = dom_children(parent);
+    if (children) children.mount(id, node);
+    else send_close_session(node.id, "delete");
+}
 function on_node_available(node_id, timeout, max_timeout = 30000, wanted = ()=>true) {
     return new Promise((resolve, reject)=>{
         let elapsed = 0;
@@ -4050,6 +4104,8 @@ const mod = {
     on_free: on_free,
     register_created_node: register_created_node,
     lookup_node: lookup_node,
+    dom_children: dom_children,
+    mount_dom_child: mount_dom_child,
     on_node_available: on_node_available,
     update_or_replace: update_or_replace,
     update_session_dom: update_session_dom,
@@ -4237,20 +4293,6 @@ const mod1 = {
     unpack_binary: unpack_binary,
     encode_binary: encode_binary
 };
-function send_warning(message) {
-    console.warn(message);
-    send_to_julia({
-        msg_type: JavascriptWarning,
-        message: message
-    });
-}
-function send_close_session(session, subsession) {
-    send_to_julia({
-        msg_type: CloseSession,
-        session,
-        subsession
-    });
-}
 function process_message(data) {
     try {
         switch(data.msg_type){

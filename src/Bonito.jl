@@ -59,8 +59,7 @@ include("session.jl")
 include("rendering/rendering.jl")
 
 include("asset-serving/asset-serving.jl")
-# KeyedList depends on `ES6Module` (defined in asset-serving), `Observable`,
-# `Session`, `dom_in_js`, and `jsrender` — all of which are loaded by now.
+include("rendering/dom_children.jl")
 include("rendering/keyed_list.jl")
 include("connection/connection.jl")
 # what the page does, compiled for where the page's code runs (`WebWorker`, defined with the

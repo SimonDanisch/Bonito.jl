@@ -1,6 +1,3 @@
-const KeyedListLib = ES6Module(
-    joinpath(@__DIR__, "..", "..", "js_dependencies", "KeyedList.js"))
-
 struct KeyedList{T,F,C}
     items::Observable{Vector{T}}
     keyfn::F
@@ -24,58 +21,137 @@ end
 keyed_container(::Nothing) = DOM.div(; class = "bonito-keyed-list", style = Styles("display" => "contents"))
 keyed_container(node::Node) = node
 
-function jsrender(session::Session, list::KeyedList)
-    return render_keyed_list(dom_renderer(connection(session)), session, list)
+# Move surviving children into their final relative order before inserting new ones.
+# Each insert can then refer to its actual predecessor, including another new child.
+function diff_keyed_list(old_keys::Vector{String}, new_keys::Vector{String})
+    new_set = Set(new_keys)
+    old_positions = Dict(key => i for (i, key) in enumerate(old_keys))
+    removes = [key for key in old_keys if key ∉ new_set]
+    inserts = Tuple{String,Union{String,Nothing}}[]
+    survivors = String[]
+    positions = Int[]
+    previous = nothing
+    for key in new_keys
+        position = get(old_positions, key, 0)
+        if position == 0
+            push!(inserts, (key, previous))
+        else
+            push!(survivors, key)
+            push!(positions, position)
+        end
+        previous = key
+    end
+
+    moves = Tuple{String,Union{String,Nothing}}[]
+    if !issorted(positions)
+        # Keep a longest increasing subsequence of old positions in place.
+        # Moving every other survivor is sufficient and avoids remounting it.
+        retained = retained_keyed_positions(positions)
+        previous = nothing
+        for (i, key) in enumerate(survivors)
+            retained[i] || push!(moves, (key, previous))
+            previous = key
+        end
+    end
+    return (; inserts, removes, moves)
 end
 
-function render_keyed_list(::Nothing, session::Session, list::KeyedList{T}) where {T}
-    layout = Observable((0, Int[]))
-    tokens = Dict{String, Int}()
-    container = keyed_container(list.container)
+function retained_keyed_positions(positions::Vector{Int})
+    tails = Int[]
+    predecessors = zeros(Int, length(positions))
+    for index in eachindex(positions)
+        length_index = searchsortedfirst(tails, index; by = i -> positions[i])
+        if length_index > 1
+            predecessors[index] = tails[length_index - 1]
+        end
+        if length_index > length(tails)
+            push!(tails, index)
+        else
+            tails[length_index] = index
+        end
+    end
+    retained = falses(length(positions))
+    index = last(tails)
+    while index != 0
+        retained[index] = true
+        index = predecessors[index]
+    end
+    return retained
+end
 
-    evaljs(session, js"""
-        const c = $(container);
-        c.bonitoKeyedList = {
-            pending: [],
-            insertItem(token, elem) {
-                this.pending.push({token, elem});
-            },
-        };
-        $(KeyedListLib).then(lib => lib.attach(c, $(layout)));
-    """)
+function jsrender(session::Session, list::KeyedList{T}) where {T}
+    parent = jsrender(session, keyed_container(list.container))
+    mounted = Dict{String,child_type(parent)}()
+    previous = Ref(String[])
+    pending = Vector{T}[]
+    updating = Ref(false)
 
-    on(session, list.items; update = true) do items
-        lock(deletion_lock(session)) do
+    function reconcile(items)
+        keys = String[]
+        by_key = Dict{String,T}()
+        for item in items
+            key = string(list.keyfn(item))
+            haskey(by_key, key) && continue
+            by_key[key] = item
+            push!(keys, key)
+        end
+        keys == previous[] && return nothing
+
+        change = diff_keyed_list(previous[], keys)
+        for key in change.removes
+            remove_child!(session, pop!(mounted, key))
+        end
+        for (key, after) in change.moves
+            predecessor = isnothing(after) ? nothing : mounted[after]
+            move_child!(session, mounted[key], predecessor)
+        end
+        try
+            for (key, after) in change.inserts
+                predecessor = isnothing(after) ? nothing : mounted[after]
+                mounted[key] = insert_child!(session, parent, predecessor, by_key[key])
+            end
+        catch
+            # The surviving children are already ordered if rendering a new one fails.
+            previous[] = filter!(key -> haskey(mounted, key), keys)
+            rethrow()
+        end
+        previous[] = keys
+        return nothing
+    end
+
+    function update(items)
+        # A child's renderer can yield or notify the list itself. Apply edits in
+        # order without holding the session lock while running widget code.
+        @lock deletion_lock(session) begin
             isclosed(session) && return nothing
-            serial, previous = layout[]
-            order = Int[]
-            next_tokens = Dict{String, Int}()
-            inserts = Tuple{Int, T}[]
-            for item in items
-                key = string(list.keyfn(item))
-                haskey(next_tokens, key) && continue
-                token = get(tokens, key, 0)
-                if iszero(token)
-                    serial += 1
-                    token = serial
-                    push!(inserts, (token, item))
+            if updating[]
+                push!(pending, copy(items))
+                return nothing
+            end
+            updating[] = true
+        end
+        try
+            while true
+                reconcile(items)
+                @lock deletion_lock(session) begin
+                    if isempty(pending) || isclosed(session)
+                        empty!(pending)
+                        updating[] = false
+                        return nothing
+                    end
+                    items = popfirst!(pending)
                 end
-                next_tokens[key] = token
-                push!(order, token)
             end
-            previous == order && return nothing
-            tokens = next_tokens
-            # Send the complete layout. Rendering an inserted subsession can
-            # finish after subsequent edits have already removed its token.
-            layout[] = (serial, order)
-            for (token, widget) in inserts
-                dom_in_js(session, widget, js"""elem => {
-                    $(container).bonitoKeyedList.insertItem($token, elem);
-                }""")
+        catch
+            @lock deletion_lock(session) begin
+                empty!(pending)
+                updating[] = false
             end
-            return nothing
+            rethrow()
         end
     end
 
-    return jsrender(session, container)
+    on_dom(update, session, parent, list.items)
+    update(list.items[])
+    return parent
 end

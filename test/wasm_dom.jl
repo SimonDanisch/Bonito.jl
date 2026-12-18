@@ -40,8 +40,9 @@ mutable struct MockPage <: Bonito.WasmHost
     body::MockNode
     messages::Channel{Vector{UInt8}}
     styles::Vector{String}  # the CSS rules the page got
+    placements::Int         # insertions and moves
 end
-MockPage() = MockPage(Union{Nothing,MockNode}[], MockNode("body"), Channel{Vector{UInt8}}(Inf), String[])
+MockPage() = MockPage(Union{Nothing,MockNode}[], MockNode("body"), Channel{Vector{UInt8}}(Inf), String[], 0)
 
 function Base.insert!(page::MockPage, parent::MockNode, node::MockNode, at::Int)
     # insertBefore is a no-op when the child already occupies the requested position.
@@ -91,6 +92,7 @@ function apply!(page::MockPage, operations::Vector{Float64})
         elseif operation == Op.INSERTAFTER
             parent, child, after = node(h), node(number()), Int(number())
             insert!(page, parent, child, after == 0 ? 1 : findfirst(x -> x === node(after), parent.children) + 1)
+            page.placements += 1
         elseif operation == Op.REMOVE
             detach!(node(h))
         elseif operation == Op.CLEAR
@@ -211,6 +213,32 @@ end
     @test eventually(() -> ids() == ["2", "1"] && textof(tbody.children[2].children[2]) == "last")
     close(page.messages)
     wait(served)
+end
+
+@testset "KeyedList emits only necessary DOM placements" begin
+    page = MockPage()
+    items = Observable(collect(1:1000))
+    app = App(() -> KeyedList(items; key=identity, container=DOM.div(; id="rows")))
+    served = @async Bonito.serve(app, page; runner=Bonito.MainThread())
+    try
+        @test eventually(() -> byid(page, "rows") !== nothing)
+        node = byid(page, "rows")
+        @test length(node.children) == page.placements == 1000
+        first_row = first(node.children)
+
+        items[] = copy(items[])
+        @test isempty(Bonito.page_dom(app.session[]).operations)
+        items[] = [items[]; 1001]
+        @test eventually(() -> length(node.children) == 1001)
+        @test page.placements == 1001
+
+        items[] = [items[][2:end]; 1]
+        @test eventually(() -> last(node.children) === first_row)
+        @test page.placements == 1002
+    finally
+        close(page.messages)
+        wait(served)
+    end
 end
 
 @testset "Bonito's widgets on the page's thread" begin

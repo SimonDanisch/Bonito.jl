@@ -104,18 +104,18 @@ Bonito.jsrender(session::Session, row::KeyedListTestRow) =
     Bonito.wait_for_ready(app)
     session = app.session[]
     attached = Bonito.wait_for() do
-        evaljs_value(session, js"Boolean(document.querySelector('.bonito-keyed-list')?.bonitoKeyedList?.insertItem)")
+        evaljs_value(session, js"Boolean(document.querySelector('.bonito-keyed-list'))")
     end
     @test attached == :success
     evaljs_value(session, js"""(() => {
-        const list = document.querySelector('.bonito-keyed-list').bonitoKeyedList;
+        const list = Bonito.Sessions.dom_children(document.querySelector('.bonito-keyed-list'));
         list.testInserts = [];
-        list.testDeliver = list.insertItem.bind(list);
-        list.insertItem = (...args) => list.testInserts.push(args);
+        list.testDeliver = list.mount.bind(list);
+        list.mount = (...args) => list.testInserts.push(args);
         return true;
     })()""")
     function queued()
-        evaljs_value(session, js"document.querySelector('.bonito-keyed-list').bonitoKeyedList.testInserts.length")
+        evaljs_value(session, js"document.querySelector('.bonito-keyed-list').bonitoDOMChildren.testInserts.length")
     end
     items[] = [KeyedListTestRow("same", "stale")]
     @test Bonito.wait_for(() -> queued() == 1) == :success
@@ -123,11 +123,33 @@ Bonito.jsrender(session::Session, row::KeyedListTestRow) =
     items[] = [KeyedListTestRow("same", "current")]
     @test Bonito.wait_for(() -> queued() == 2) == :success
     rows = evaljs_value(session, js"""(() => {
-        const list = document.querySelector('.bonito-keyed-list').bonitoKeyedList;
+        const container = document.querySelector('.bonito-keyed-list');
+        const list = container.bonitoDOMChildren;
         for (const args of list.testInserts.reverse()) list.testDeliver(...args);
+        list.mount = list.testDeliver;
+        list.original = container.querySelector('.keyed-list-test-row');
         return [...document.querySelectorAll('.keyed-list-test-row')].map(row => row.textContent);
     })()""")
     @test rows == ["current"]
+    items[] = [KeyedListTestRow("other", "other"), KeyedListTestRow("same", "ignored")]
+    prepended = Bonito.wait_for() do
+        evaljs_value(session, js"""(() => {
+            const container = document.querySelector('.bonito-keyed-list');
+            const rows = container.querySelectorAll('.keyed-list-test-row');
+            return rows.length === 2 && rows[0].textContent === 'other' &&
+                rows[1] === container.bonitoDOMChildren.original;
+        })()""")
+    end
+    @test prepended == :success
+    reverse!(items[])
+    notify(items)
+    reordered = Bonito.wait_for() do
+        evaljs_value(session, js"""(() => {
+            const container = document.querySelector('.bonito-keyed-list');
+            return container.querySelector('.keyed-list-test-row') === container.bonitoDOMChildren.original;
+        })()""")
+    end
+    @test reordered == :success
     items[] = KeyedListTestRow[]
     removed = Bonito.wait_for() do
         evaljs_value(session, js"document.querySelectorAll('.keyed-list-test-row').length") == 0
