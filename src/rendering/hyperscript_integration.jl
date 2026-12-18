@@ -2,6 +2,7 @@ module DOM
 
 using Hyperscript
 using Observables: Observable
+import ..SERVES_WASM
 
 # Every DOM call builds its node through one compiled path. Hyperscript's
 # `m(tag, children...; attrs...)` hands `Node` each call's own tuple of child
@@ -14,6 +15,9 @@ using Observables: Observable
 # 13 s, plus Julia's compiler compiling its splat inference for each), so these
 # are `@nospecializeinfer` as well.
 Base.@nospecializeinfer function build_node(ctx::Hyperscript.Context, tag::String, @nospecialize(children), @nospecialize(attrs))
+    if SERVES_WASM && ctx isa Hyperscript.HTMLSVG
+        return build_wasm_node(ctx, String(strip(tag)), children, attrs)
+    end
     return Hyperscript.Node(ctx, tag, Any[children...], Pair{Symbol,Any}[attribute_pairs(attrs)...])
 end
 
@@ -35,7 +39,7 @@ attribute_pairs(@nospecialize(attrs)) = attrs isa NamedTuple ? pairs(attrs) : at
 # another type at every call, which this one compiled path does not know: they are read
 # with `nfields` and `getfield`, which need no dispatch, where iterating them would
 # dispatch for every child and attribute (and in WebAssembly look the method up anew).
-Base.@nospecializeinfer function build_node(ctx::Hyperscript.HTMLSVG, name::String, @nospecialize(children), @nospecialize(attrs))
+Base.@nospecializeinfer function build_wasm_node(ctx::Hyperscript.HTMLSVG, name::String, @nospecialize(children), @nospecialize(attrs))
     # (Hyperscript's error for an empty tag)
     isempty(name) && return Hyperscript.Node(ctx, name, Any[children...], Pair{Symbol,Any}[attribute_pairs(attrs)...])
     kids = Any[]
@@ -102,18 +106,22 @@ end
 # `DOM.m` is Hyperscript's `m` (same signatures, same node) through that one path,
 # for every tag without a function of its own: markdown, WGLMakie's canvas.
 Base.@nospecializeinfer m(tag::AbstractString, @nospecialize(args...); @nospecialize(kw...)) =
-    build_node(Hyperscript.DEFAULT_HTMLSVG_CONTEXT, String(strip(tag)), args, kw)
+    build_node(Hyperscript.DEFAULT_HTMLSVG_CONTEXT, String(tag), args, kw)
 Base.@nospecializeinfer m(ctx::Hyperscript.Context, tag::AbstractString, @nospecialize(args...); @nospecialize(kw...)) =
-    build_node(ctx, String(ctx isa Hyperscript.HTMLSVG ? strip(tag) : tag), args, kw)
+    build_node(ctx, String(tag), args, kw)
 
 # Define name(children...; attributes...) to build a node with the given tag and context.
 # The Core.kwcall method passes the NamedTuple straight to build_node, saving the
 # Base.Pairs construction that Julia normally generates for a keyword splat.
 macro node_function(name, tag, context)
+    if !SERVES_WASM
+        return esc(:(Base.@nospecializeinfer $name(@nospecialize(args...); @nospecialize(kw...)) =
+            build_node($context, $tag, args, kw)))
+    end
     return esc(quote
-        Base.@nospecializeinfer $name(@nospecialize(args...)) = build_node($context, $tag, args, (;))
+        Base.@nospecializeinfer $name(@nospecialize(args...)) = build_wasm_node($context, $tag, args, (;))
         Base.@nospecializeinfer Core.kwcall(@nospecialize(attributes::NamedTuple), ::typeof($name), @nospecialize(args...)) =
-            build_node($context, $tag, args, attributes)
+            build_wasm_node($context, $tag, args, attributes)
     end)
 end
 
@@ -143,7 +151,7 @@ end
 Base.@deprecate um(tag, args...; kw...) m(tag, args...; kw...)
 
 Base.@nospecializeinfer function m_unesc(tag::AbstractString, @nospecialize(args...); @nospecialize(kw...))
-    build_node(Hyperscript.NOESCAPE_HTMLSVG_CONTEXT, String(strip(tag)), args, kw)
+    build_node(Hyperscript.NOESCAPE_HTMLSVG_CONTEXT, String(tag), args, kw)
 end
 
 end
@@ -232,6 +240,7 @@ end
 # Hyperscript serialization can hit the `printescaped` overload.
 jsrender(session::Session, x::DontEscape) = x
 jsrender(x::DontEscape) = x
+attribute_render(::Session, parent, attribute::String, x::DontEscape) = x
 
 function attribute_render(session::Session, parent, attribute::String, jss::JSCode)
     # `jss` often ends in `;` (e.g. Button onclick is `event=>obs.notify(true);`),
@@ -405,7 +414,7 @@ function SerializedNode(session::Session, node::Node)
                 error("Boolean attribute $(k) expects a boolean! Found: $(typeof(rendered))")
             end
         else
-            new_attributes[k] = rendered
+            new_attributes[k] = rendered isa DontEscape ? rendered.x : rendered
         end
     end
     return SerializedNode(tag, newchildren, new_attributes)

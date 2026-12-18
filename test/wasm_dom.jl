@@ -5,6 +5,17 @@
 using Bonito, Test
 using Bonito: Observable
 
+@testset "Wasm node construction follows the HTML renderer" begin
+    ctx = Bonito.Hyperscript.DEFAULT_HTMLSVG_CONTEXT
+    children = ("first", ["second", ("third", "fourth")], 1:3)
+    attributes = (; ariaCurrent="page", dataTestId="control", disabled=false)
+    node = Bonito.DOM.build_wasm_node(ctx, "div", children, attributes)
+    expected = Bonito.Hyperscript.Node(ctx, "div", Any[children...], Pair{Symbol,Any}[pairs(attributes)...])
+    @test Bonito.Hyperscript.children(node) == Bonito.Hyperscript.children(expected)
+    @test Bonito.Hyperscript.attrs(node) == Bonito.Hyperscript.attrs(expected)
+    @test Bonito.Hyperscript.attrs(node)["aria-current"] == "page"
+end
+
 mutable struct MockNode
     tag::String                 # "#text" for a text node
     text::String
@@ -208,7 +219,8 @@ end
     textfield = Bonito.TextField("a"; id = "text")
     checkbox = Bonito.Checkbox(false; id = "check")
     slider = Bonito.Slider(1:10; id = "slide")
-    app = App(() -> DOM.div(button, textfield, checkbox, slider))
+    dynamic = Observable{Any}("Plain text")
+    app = App(() -> DOM.div(button, textfield, checkbox, slider, DOM.div(dynamic; id="dynamic")))
     served = @async Bonito.serve(app, page; runner = Bonito.MainThread())
     @test eventually(() -> byid(page, "slide") !== nothing)
     @test textof(byid(page, "go")) == "Go"
@@ -223,11 +235,62 @@ end
     @test eventually(() -> checkbox.value[] == true)
     event!(page, byid(page, "slide"), "input", "4")
     @test eventually(() -> slider.value[] == 4)
+    @test textof(byid(page, "dynamic")) == "Plain text"
+    leaf = Observable("A new element")
+    nested = Observable{Any}(DOM.span(leaf))
+    dynamic[] = DOM.em(nested; id="replacement")
+    @test eventually(() -> byid(page, "replacement") !== nothing)
+    @test !isempty(Bonito.Observables.listeners(leaf))
+    dynamic[] = "Plain text again"
+    @test eventually(() -> byid(page, "replacement") === nothing &&
+                           textof(byid(page, "dynamic")) == "Plain text again")
+    @test isempty(Bonito.Observables.listeners(nested))
+    @test isempty(Bonito.Observables.listeners(leaf))
     # the widgets' styles are classes, whose rules the page got once each
     @test !isempty(page.styles) && allunique(page.styles)
     @test occursin("bs-", byid(page, "go").attributes["class"])
     close(page.messages)
     wait(served)
+    @test isempty(Bonito.Observables.listeners(dynamic))
+end
+
+@testset "Wasm relay preserves ordinary message order while awaiting JavaScript" begin
+    page = MockPage()
+    session = Bonito.wasm_page_session(Bonito.WasmConnection(page))
+    put!(session.connection_ready, true)
+    value = Observable(0)
+    trigger = Observable(false)
+    received = Channel{Tuple{Int,Int}}(1)
+    on(session, trigger) do _
+        reply = Bonito.evaljs_value(session, js"7"; timeout=5)
+        put!(received, (value[], reply))
+    end
+    Bonito.SerializedMessage(session, [value, trigger])
+    send_update(id, payload) = put!(page.messages, Bonito.MsgPack.pack(Dict(
+        "msg_type" => Bonito.UpdateObservable, "id" => id, "payload" => payload)))
+    relay = @async Bonito.relay(session, page.messages)
+    try
+        send_update(trigger.id, true)
+        root = Bonito.root_session(session)
+        pending_key = () -> @lock root.deletion_lock begin
+            pending = get(root.metadata, :pending_evaljs_replies, ())
+            isempty(pending) ? nothing : only(pending)
+        end
+        @test eventually(() -> pending_key() !== nothing)
+        key = pending_key()
+        @test key isa String
+        if key isa String
+            send_update(value.id, 9)
+            send_update(key, Dict("result" => 7))
+            @test eventually(() -> isready(received))
+            @test isready(received) && take!(received) == (0, 7)
+            @test eventually(() -> value[] == 9)
+            @test pending_key() === nothing
+        end
+    finally
+        close(page.messages)
+        wait(relay)
+    end
 end
 
 @testset "Wasm export workload runs after recorded widget interactions" begin

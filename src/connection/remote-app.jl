@@ -163,7 +163,7 @@ function serve_proxy(on_connect, address, prefix, compression)
                 if frame[1] == PROXY_DATA
                     # A handler waiting for evaljs_value needs its reply even
                     # while the ordered browser-message task is suspended.
-                    is_answer(session, data) ? process_message(session, data) : put!(ordered, data)
+                    is_evaljs_reply(session, data) ? process_message(session, data) : put!(ordered, data)
                 elseif frame[1] == PROXY_CONTROL
                     @async worker_proxy_control(proxy, data)
                 end

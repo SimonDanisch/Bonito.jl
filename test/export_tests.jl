@@ -1,4 +1,17 @@
 # Tests for offline HTML export (export_static)
+
+@testset "Inline module URLs also serialize as DOM attributes" begin
+    assets = Bonito.NoServer()
+    session = Bonito.Session(Bonito.NoConnection(); asset_server=assets)
+    try
+        script = Bonito.inline_code(session, assets, "export const value = 42;")
+        node = Bonito.SerializedNode(session, script)
+        @test startswith(node.attributes["src"], "data:application/javascript;base64,")
+        @test Bonito.MsgPack.unpack(Bonito.MsgPack.pack(node)) isa Bonito.MsgPack.Extension
+    finally
+        close(session)
+    end
+end
 # Inspired by BonitoBook.export_html patterns, without depending on BonitoBook.
 # Each test exports an App to a standalone HTML file, loads it in an ElectronCall window,
 # and verifies the content is correct.

@@ -214,24 +214,24 @@ function serve(@nospecialize(loaded), app::App, connection::WasmConnection, ::Ma
         end
     finally
         close(collector)
-        close(session)
+        try
+            release!(dom, dom.scope)
+            empty!(dom.bindings)
+            flush!(dom)
+        finally
+            close(session)
+        end
     end
     return nothing
 end
 
-"""
-Whether `data`, a message of the page, only says what a value in the page is: it updates
-an observable that nothing of the app listens to. The answer to a question of Julia's
-([`evaljs_value`](@ref)) is such a message.
-"""
-function is_answer(session::Session, data::AbstractDict)
+"Whether a page message replies to a pending `evaljs_value` request."
+function is_evaljs_reply(session::Session, data::AbstractDict)
     get(data, "msg_type", nothing) == UpdateObservable || return false
     root = root_session(session)
-    entry = @lock deletion_lock(root) get(root.session_objects, data["id"], nothing)
-    observable = entry isa CachedEntry ? entry.object : entry
-    observable isa Observable || return false
-    # (Bonito's own listener, which tells the page of a change made in Julia, is on every observable the page has)
-    return all(((_, listener),) -> listener isa JSUpdateObservable, Observables.listeners(observable))
+    return @lock root.deletion_lock begin
+        get(data, "id", nothing) in get(root.metadata, :pending_evaljs_replies, ())
+    end
 end
 
 """
@@ -256,7 +256,7 @@ function relay(session::Session{WasmConnection}, inbox::Channel{Vector{UInt8}})
                 continue
             end
             data = deserialize_binary(message, session.compression_enabled)
-            if is_answer(session, data)
+            if is_evaljs_reply(session, data)
                 process_message(session, data)
             else
                 put!(ordered, data)
@@ -264,8 +264,12 @@ function relay(session::Session{WasmConnection}, inbox::Channel{Vector{UInt8}})
         end
     finally
         close(ordered)
-        wait(handling)
-        close(session)
+        close(connection(session))
+        try
+            wait(handling)
+        finally
+            close(session)
+        end
     end
     return nothing
 end

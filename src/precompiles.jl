@@ -29,19 +29,24 @@ announce(frontend::WorkloadFrontend, session::Session) = send(frontend, Dict{Str
 "The key under which the page of `frontend` knows `observable`, or `nothing` if no session sent it."
 function registered_key(frontend::WorkloadFrontend, observable::Observable)
     for session in frontend.sessions
-        key = findfirst(session.session_objects) do value
-            (value isa CachedEntry ? value.object : value) === observable
+        key = cache_key(session, observable)
+        value = @lock deletion_lock(session) get(session.session_objects, key, nothing)
+        if (value isa CachedEntry ? value.object : value) === observable
+            return key
         end
-        isnothing(key) || return key
     end
     return nothing
+end
+
+function send_observable_update(frontend::WorkloadFrontend, key, payload)
+    send(frontend, Dict{String,Any}("msg_type" => UpdateObservable, "id" => key, "payload" => payload))
+    return payload
 end
 
 function Base.setindex!(frontend::WorkloadFrontend, payload, observable::Observable)
     key = registered_key(frontend, observable)
     isnothing(key) && error("the page does not have this observable: no session of the workload sent it")
-    send(frontend, Dict{String, Any}("msg_type" => UpdateObservable, "id" => key, "payload" => payload))
-    return payload
+    return send_observable_update(frontend, key, payload)
 end
 
 """
@@ -64,27 +69,48 @@ loopback server (page request, one asset request, a websocket client), or, where
 sessions are served to the page that hosts Julia ([`WasmConnection`](@ref)), to a page
 that is not there. The same workload so compiles what either kind of session runs.
 
-`updates` are `observable => payload` pairs sent as frontend observable
-updates (the observables must be registered with the served session, i.e.
-rendered into the app). When empty, the page's part is played for what packages put
-into the page ([`register_page_player!`](@ref)), and every widget of the app is
-operated as a reader operates it ([`operate`](@ref)): what an app does then is compiled
-with the package whose workload serves it.
+`updates` are `observable => payload` pairs sent as frontend observable updates.
+Without explicit updates, the loopback workload updates the first registered
+integer observable. The Wasm workload also plays the registered page workloads
+and operates widgets (see [`register_page_player!`](@ref) and [`operate`](@ref)).
 
 `play(frontend)` is for a package whose JavaScript does more than set values: it plays
 that part itself, in the order its page does (`frontend[observable] = payload`, see
 [`WorkloadFrontend`](@ref)), and may wait for what the session answers in between.
 """
 function serve_workload(app::App; updates = Pair{Observable, Any}[], precompile_workload = nothing)
-    connection = SERVES_WASM ? WasmConnection : WebSocketConnection
-    return serve_widget_workload(app, connection; updates, precompile_workload)
+    if SERVES_WASM || precompile_workload !== nothing
+        connection = SERVES_WASM ? WasmConnection : WebSocketConnection
+        return serve_widget_workload(app, connection; updates, precompile_workload)
+    end
+    return serve_workload(WebSocketConnection, app) do frontend
+        sent = false
+        for (observable, payload) in updates
+            key = registered_key(frontend, observable)
+            if key !== nothing
+                send_observable_update(frontend, key, payload)
+                sent = true
+            end
+        end
+        if !sent && length(frontend.sessions) > 1
+            sub = first(frontend.sessions)
+            key = @lock deletion_lock(sub) begin
+                findfirst(sub.session_objects) do value
+                    (value isa CachedEntry ? value.object : value) isa Observable{Int}
+                end
+            end
+            key === nothing || send_observable_update(frontend, key, 4)
+        end
+        return nothing
+    end
 end
 
 function serve_widget_workload(app::App, connection; updates = Pair{Observable, Any}[], precompile_workload)
     widgets = Any[]
     return serve_workload(connection, noting_widgets(app, widgets)) do frontend
         for (observable, payload) in updates
-            isnothing(registered_key(frontend, observable)) || (frontend[observable] = payload)
+            key = registered_key(frontend, observable)
+            key === nothing || send_observable_update(frontend, key, payload)
         end
         if isempty(updates)
             # Mount figures before exercising the widgets that change them.
@@ -176,10 +202,11 @@ function operate(frontend::WorkloadFrontend, widget)
     observable, payloads = page_states(widget)
     for payload in payloads
         # (a value the page does not hold itself is one the app is given directly)
-        if isnothing(registered_key(frontend, observable))
+        key = registered_key(frontend, observable)
+        if key === nothing
             observable[] = payload
         else
-            frontend[observable] = payload
+            send_observable_update(frontend, key, payload)
         end
         sleep(0.1)
     end

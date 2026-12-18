@@ -320,7 +320,9 @@ when a site is built (`Whisk.export_site(...; runner = Bonito.MainThread())`):
 
 - `WebWorker()` (the default): Julia in a worker. The session speaks the
   websocket protocol over the host: MsgPack messages through `send(host, bytes)`,
-  HTML strings, assets as object URLs, Bonito.js with its JS observables.
+  HTML strings, assets as object URLs, Bonito.js with its JS observables. The
+  worker relay preserves message order. Only replies to pending `evaljs_value`
+  requests bypass the queue, so a suspended handler can receive its own reply.
 - `MainThread()`: Julia on the page's own thread, which builds the page's DOM
   itself (`wasm_dom.jl`, `wasm_render.jl`). No HTML, no serialization, no
   Bonito.js, no JS observables:
@@ -351,6 +353,7 @@ keyed child operations dispatch through the connection's DOM renderer. The
 worker uses Bonito's usual HTML and JavaScript path. The page thread uses
 `WasmDOM` for those operations. General `JSCode`, including the JavaScript
 integrations of WGLMakie and Monaco, still requires Bonito's JavaScript runtime.
+The `wasm` preference also enables a faster Hyperscript node construction path.
 
 ## 11. Gotchas that already caused real bugs
 

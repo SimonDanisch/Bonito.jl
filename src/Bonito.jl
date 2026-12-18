@@ -25,6 +25,9 @@ using RelocatableFolders: @path, Path, getroot
 using URIs
 using Preferences: @load_preference
 
+"Whether Bonito is compiled for Whisk's browser Julia runtime."
+const SERVES_WASM = @load_preference("wasm", false)::Bool
+
 using Base: RefValue
 
 # these are used in HTTPServer and need to be defined already

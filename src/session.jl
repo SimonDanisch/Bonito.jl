@@ -740,34 +740,34 @@ function evaljs_value(session::Session, js; error_on_closed=true, timeout=10.0)
     }
     """
 
-    evaljs(session, js_with_result)
-    # TODO, have an on error callback, that triggers when evaljs goes wrong
-    # (e.g. because of syntax error that isn't caught by the above try catch!)
-    # TODO do this with channels, but we still dont have a way to timeout for wait(channel)... so...
-    result = fetch(Threads.@spawn wait_for(timeout=timeout) do
-        @lock root.deletion_lock begin
-            Bonito.isclosed(session) && return :closed
-            return !isnothing(comm[])
-        end
-    end)
-    value = comm[]
-    # Manually free observable, since it exists outside session lifetimes.
-    # `register_observable!` attaches a JSUpdateObservable listener keyed by the
-    # observable's cache key, so we must strip it explicitly here — the
-    # session's own `free()` won't, since this comm lives outside the session
-    # lifetime.
-    # Registration is keyed by `cache_key(session, comm)`, NOT `comm.id` — on a
-    # ProxyConnection session those differ (the key is `prefix/comm.id`).
-    # Deleting by `comm.id` left a leaked CachedEntry per call on proxied
-    # sessions. Use the same key the registration used. `remove_js_updates!`
-    # also matches by key (the JSUpdateObservable's `.id` is the cache key).
     key = cache_key(session, comm)
-    @lock root.deletion_lock begin
-        remove_js_updates!(key, comm, root_session(session))
-        delete!(session.session_objects, key)
-        delete!(root.session_objects, key)
+    # These transports must dispatch replies while an ordinary message handler
+    # is waiting for one. Register the cache key before the page can reply.
+    pending = if connection(session) isa Union{WasmConnection,ProxyConnection}
+        @lock root.deletion_lock push!(get!(Set{String}, root.metadata, :pending_evaljs_replies), key)
     end
-    Observables.clear(comm) # cleanup
+    local result, value
+    try
+        evaljs(session, js_with_result)
+        result = fetch(Threads.@spawn wait_for(timeout=timeout) do
+            @lock root.deletion_lock begin
+                Bonito.isclosed(session) && return :closed
+                pending !== nothing && !isopen(connection(session)) && return :closed
+                return !isnothing(comm[])
+            end
+        end)
+        value = comm[]
+    finally
+        # The reply observable lives outside the session lifetime. Its cache
+        # key includes the proxy prefix when there is one.
+        @lock root.deletion_lock begin
+            pending === nothing || delete!(pending, key)
+            remove_js_updates!(key, comm, root)
+            delete!(session.session_objects, key)
+            delete!(root.session_objects, key)
+        end
+        Observables.clear(comm)
+    end
     result == :closed && return
     if isnothing(value)
         error("Timed out")

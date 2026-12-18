@@ -137,6 +137,46 @@ end
         end
     end
 
+    @testset "remote plot mount, update, and removal" begin
+        fig, _, positions = example_plot()
+        output = Observable{Any}(DOM.div())
+        proxies = Channel{Bonito.HostProxy}(1)
+        app = App() do session
+            put!(proxies, Bonito.listen_proxy(session))
+            DOM.div(output)
+        end
+        with_browser(app) do ctx
+            @assert Bonito.wait_for(() -> isready(proxies); timeout=10) === :success
+            proxy = take!(proxies)
+            ready = Channel{Bonito.WorkerProxy}(1)
+            worker = @async Bonito.serve_proxy(proxy.address, proxy.prefix, proxy.compression) do bridge
+                Bonito.register_app!(bridge, "plot", App(fig))
+                put!(ready, bridge)
+            end
+            try
+                @assert Bonito.wait_for(() -> isready(ready); timeout=10) === :success
+                bridge = take!(ready)
+                output[] = Bonito.RemoteAppRef(proxy, "plot")
+                @assert wait_js(ctx, "document.querySelector('canvas')?.width > 0"; timeout=60)
+                before = Makie.colorbuffer(fig)
+                @test length(unique(before)) > 10
+                positions[] = Point2f[(0, 2), (1, 0), (2, 2)]
+                @test count(before .!= Makie.colorbuffer(fig)) > 100
+
+                output[] = DOM.div("Removed"; id="removed")
+                @test wait_js(ctx, "document.querySelector('#removed') !== null && !document.querySelector('canvas')")
+                # The next replacement retires the detached output's asset scope.
+                output[] = DOM.div("Ready"; id="ready")
+                @test Bonito.wait_for(() -> isempty(bridge.session.children) && isempty(proxy.assets.files);
+                                       timeout=10) === :success
+            finally
+                close(proxy)
+                @test timedwait(() -> istaskdone(worker), 10) === :ok
+                istaskdone(worker) && wait(worker)
+            end
+        end
+    end
+
     @testset "standalone export" begin
         mktempdir() do dir
             first, _, _ = example_plot()

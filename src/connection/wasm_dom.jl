@@ -14,12 +14,19 @@ const WasmDOMLib = ES6Module(joinpath(@__DIR__, "..", "..", "js_dependencies", "
 What a part of the page holds while it is shown, to let go of when it goes: Julia's
 listeners of observables, the page's event listeners, and the handles of its nodes.
 """
-struct WasmScope
-    observers::Vector{Observables.ObserverFunction}
-    listeners::Vector{UInt32}
-    handles::Vector{Int32}
+mutable struct WasmScope
+    const observers::Vector{Observables.ObserverFunction}
+    const listeners::Vector{UInt32}
+    const handles::Vector{Int32}
+    const children::Base.IdSet{WasmScope}
 end
-WasmScope() = WasmScope(Observables.ObserverFunction[], UInt32[], Int32[])
+WasmScope() = WasmScope(Observables.ObserverFunction[], UInt32[], Int32[], Base.IdSet{WasmScope}())
+
+function child_scope!(parent::WasmScope)
+    scope = WasmScope()
+    push!(parent.children, scope)
+    return scope
+end
 
 """
     IdleCollector(; idle = 0.5, limit = 256 * 2^20)
@@ -45,7 +52,7 @@ IdleCollector(; idle::Real = 0.5, limit::Integer = 256 * 2^20) =
 
 function start!(collector::IdleCollector)
     # The full-collection switch is available starting with Julia 1.12.
-    @static if VERSION >= v"1.12"
+    @static if SERVES_WASM && VERSION >= v"1.12"
         collector.automatic = ccall(:jl_gc_enable_auto_full_collection, Cint, (Cint,), 0) != 0
     end
     return collector
@@ -54,7 +61,7 @@ end
 function Base.close(collector::IdleCollector)
     collector.timer === nothing || close(collector.timer)
     collector.timer = nothing
-    @static if VERSION >= v"1.12"
+    @static if SERVES_WASM && VERSION >= v"1.12"
         ccall(:jl_gc_enable_auto_full_collection, Cint, (Cint,), collector.automatic)
     end
     return nothing
@@ -62,7 +69,7 @@ end
 
 "After an event: collect fully at once if the heap grew by the limit, else when the page is idle."
 function handled!(collector::IdleCollector)
-    VERSION < v"1.12" && return nothing
+    (!SERVES_WASM || VERSION < v"1.12") && return nothing
     collector.timer === nothing || close(collector.timer)
     collector.timer = nothing
     if Base.gc_live_bytes() - collector.live > collector.limit
@@ -252,14 +259,10 @@ end
 "Let go of what `scope` holds: listeners stop, the page forgets the handles."
 function release!(dom::WasmDOM, scope::WasmScope)
     forget!(dom, scope)
+    foreach(child -> release!(dom, child), scope.children)
+    empty!(scope.children)
     release!(dom, scope.handles)
     empty!(scope.handles)
-    return nothing
-end
-
-"Let go of what all of `scopes` hold."
-function release!(dom::WasmDOM, scopes::AbstractVector{WasmScope})
-    foreach(scope -> release!(dom, scope), scopes)
     return nothing
 end
 

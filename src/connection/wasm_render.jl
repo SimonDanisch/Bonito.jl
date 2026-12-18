@@ -71,7 +71,7 @@ function render_observable(dom::WasmDOM, session::Session, observable::Observabl
         return PageNode(node)
     end
     place = render_node(dom, session, DOM.span(; style="display: contents"))
-    inner = WasmScope()
+    inner = child_scope!(scope)
     append_child(session, place, value, inner)
     push!(scope.observers, on(observable) do value
         update_session_dom!(session, place, value, inner)
@@ -103,6 +103,7 @@ struct WasmKeyedChildren
     session::Session
     dom::WasmDOM
     container::PageNode
+    scope::WasmScope
     children::Dict{String,Tuple{Int32,WasmScope}}
 end
 
@@ -166,7 +167,7 @@ end
 
 function render_keyed_list(dom::WasmDOM, session::Session, list::KeyedList{T}) where {T}
     node = render_node(dom, session, keyed_container(list.container))
-    target = WasmKeyedChildren(session, dom, node, Dict{String,Tuple{Int32,WasmScope}}())
+    target = WasmKeyedChildren(session, dom, node, current_scope(dom), Dict{String,Tuple{Int32,WasmScope}}())
     previous_keys = String[]
     observer = on(list.items; update=true) do items
         keys = String[]
@@ -201,6 +202,7 @@ child_handle(::WasmKeyedChildren, ::Nothing) = Int32(0)
 function remove_child!(children::WasmKeyedChildren, key)
     node, scope = pop!(children.children, key)
     remove_child!(children.dom, node)
+    delete!(children.scope.children, scope)
     release!(children.dom, scope)
     return nothing
 end
@@ -212,10 +214,19 @@ end
 
 function insert_child!(children::WasmKeyedChildren, key, after, widget)
     dom = children.dom
-    scope = WasmScope()
-    node = within(() -> shown!(children.session, dom, widget), dom, scope)::Int32
+    scope = child_scope!(children.scope)
+    node = try
+        within(dom, scope) do
+            child = shown!(children.session, dom, widget)::Int32
+            return child == 0 ? textnode!(dom, "") : child
+        end
+    catch
+        delete!(children.scope.children, scope)
+        release!(dom, scope)
+        rethrow()
+    end
     children.children[key] = (node, scope)
-    node == 0 || insert_child!(dom, children.container.handle, node, child_handle(children, after))
+    insert_child!(dom, children.container.handle, node, child_handle(children, after))
     return nothing
 end
 
