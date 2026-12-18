@@ -135,7 +135,7 @@ function url(assets::WasmAssetServer, asset::AbstractAsset)
 end
 
 # A recording session exercises these widgets once the page is ready.
-function record_states(session::Session{WasmConnection}, dom::Hyperscript.Node)
+function record_states(session::Session{WasmConnection}, dom::Hyperscript.Node; outputs = nothing)
     widgets = get_metadata(session, :precompile_widgets)
     isnothing(widgets) || note_widgets!(widgets, dom)
     return jsrender(session, dom)

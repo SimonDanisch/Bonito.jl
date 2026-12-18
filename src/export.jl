@@ -127,9 +127,13 @@ function generate_state_key(v)
 end
 
 """
-    record_states(session::Session, dom::Hyperscript.Node)
+    record_states(session::Session, dom::Hyperscript.Node; outputs = nothing)
 
 Records widget states and their UI updates for offline/static HTML export. This function captures how the UI changes in response to widget interactions, allowing exported HTML to remain interactive without a Julia backend.
+
+`outputs` lets an ahead-of-time exporter find the observables whose updates it
+should compile. It can be a tuple of output bindings or a function that returns
+them after rendering. Ordinary state recording still captures the full DOM.
 
 ## How it works
 
@@ -168,7 +172,9 @@ combined = map((s,c) -> "Slider: \$s, Checkbox: \$c", s.value, c.value)
 record_states(session, DOM.div(s, c, combined))  # combined won't update
 ```
 """
-function record_states(session::Session, dom::Hyperscript.Node)
+function record_states(session::Session, dom::Hyperscript.Node; outputs = nothing)
+    capture = get_metadata(session, :record_widget_graph, nothing)
+    capture === nothing || return capture(session, dom, outputs)
     get_metadata(session, :wasm_export_preview, false) && return jsrender(session, dom)
     widgets, post_notify = extract_widgets(dom)
     rendered = jsrender(session, dom)
