@@ -1,6 +1,41 @@
 # checkbox_handler, dropdown_handler, table_handler, empty_table_handler,
 # missing_values_table_handler defined in test_helpers.jl
 
+@testset "Integer number input validates browser edits (#445)" begin
+    integer = Observable(Int8(6))
+    decimal = Bonito.NumberInput(6.0; id="decimal-input", step="any")
+    handler = (session, request) -> DOM.div(
+        # Exercise the integer handler with a typed observable on WidgetsBase 0.1.4 too.
+        DOM.input(; id="integer-input", type="number", value=integer,
+            onchange=Bonito.number_input_change(integer)),
+        decimal,
+    )
+    testsession(handler; port=0) do app
+        @test run(app.window, "document.getElementById('integer-input').value") == "6"
+        for invalid in ("", "6.5", "128", "-129")
+            @test run(app.window, """
+                (() => {
+                    const input = document.getElementById('integer-input');
+                    input.value = '$invalid';
+                    input.dispatchEvent(new Event('change', {bubbles: true}));
+                    return input.value;
+                })()
+                """) == "6"
+        end
+        run(app.window, """
+            (() => {
+                const integer = document.getElementById('integer-input');
+                integer.value = '-7';
+                integer.dispatchEvent(new Event('change', {bubbles: true}));
+                const decimal = document.getElementById('decimal-input');
+                decimal.value = '2.5';
+                decimal.dispatchEvent(new Event('change', {bubbles: true}));
+            })()
+            """)
+        @test Bonito.wait_for(() -> integer[] == -7 && decimal.value[] == 2.5; timeout=5) == :success
+    end
+end
+
 @testset "FileInput sends selected files to Julia (#300)" begin
     selections = (Observable(String[]), Observable(String[]))
     handler = (session, request) -> DOM.div(
