@@ -171,19 +171,37 @@ end
     @testset "slider with record_states" begin
         app = App() do session
             slider = Slider(1:5)
-            label = DOM.div(slider.value; dataTestId="slider-label")
-            DOM.div(slider, label)
+            label = Observable("Slice 1"; ignore_equal_values=true)
+            on(session, slider.value) do index
+                label[] = "Slice $index"
+            end
+            Bonito.record_states(session, DOM.div(slider, DOM.div(label; id="slider-label")))
         end
         with_export(app) do window
+            @test wait_for_text(window, "#slider-label", "Slice 1") == :success
+            # The state map is installed asynchronously. Retry both moves
+            # so the first move is replayed even if the script was still loading.
             result = Bonito.wait_for() do
-                run(window, "document.querySelector('input[type=\"range\"]') !== null")
+                run(window, """
+                    (() => {
+                        const slider = document.querySelector('input[type=range]');
+                        for (const index of [1, 2]) {
+                            slider.value = index;
+                            slider.dispatchEvent(new Event('input'));
+                        }
+                        return document.querySelector('#slider-label').textContent;
+                    })()
+                    """) == "Slice 2"
             end
             @test result == :success
-            result = Bonito.wait_for() do
-                text = run(window, "document.querySelector('[data-test-id=\"slider-label\"]') && document.querySelector('[data-test-id=\"slider-label\"]').innerText")
-                text !== nothing && !isempty(string(text))
-            end
-            @test result == :success
+            run(window, """
+                (() => {
+                    const slider = document.querySelector('input[type=range]');
+                    slider.value = 1;
+                    slider.dispatchEvent(new Event('input'));
+                })()
+                """)
+            @test wait_for_text(window, "#slider-label", "Slice 1") == :success
         end
     end
 

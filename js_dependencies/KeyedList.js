@@ -1,57 +1,71 @@
-// Apply Bonito's keyed child operations to the mounted DOM.
+// The layout is authoritative. Subsessions can arrive separately, including
+// after the layout that requested them has removed or replaced their token.
 class KeyedList {
     #container;
-    #byKey = new Map();
+    #byToken = new Map();
+    #wanted = new Set();
+    #order = [];
+    #serial = 0;
 
-    constructor(container) {
+    constructor(container, layout) {
         this.#container = container;
+        layout.on(state => this.#setLayout(state));
+        this.#setLayout(layout.value);
     }
 
-    insertItem(key, after_key, elem) {
+    insertItem(token, elem) {
         if (!elem) return;
-        const ref = after_key != null ? this.#byKey.get(after_key) : null;
-        const before = ref ? ref.nextSibling : this.#container.firstChild;
-        this.#container.insertBefore(elem, before);
-        this.#byKey.set(key, elem);
+        if (this.#byToken.get(token) === elem) return;
+        if ((token <= this.#serial && !this.#wanted.has(token)) || this.#byToken.has(token)) {
+            this.#discard(elem);
+            return;
+        }
+        this.#byToken.set(token, elem);
+        if (this.#wanted.has(token)) this.#placeItems();
     }
 
-    removeItem(key) {
-        const node = this.#byKey.get(key);
-        if (!node) return;
+    #discard(node) {
         node.remove();
-        this.#byKey.delete(key);
+        // An obsolete subtree may never mount or finish initialization, so
+        // it cannot rely on the DOM observer to close its subsession.
+        if (node.id) window.Bonito.send_close_session(node.id, "delete");
     }
 
-    moveItem(key, after_key) {
-        const node = this.#byKey.get(key);
-        if (!node) return;
-        const ref = after_key != null ? this.#byKey.get(after_key) : null;
-        const before = ref ? ref.nextSibling : this.#container.firstChild;
-        // Atomic reorder; falls back to a subsession-status defer that
-        // keeps the cleanup observer from tearing down the moving subtree.
-        window.Bonito.Sessions.move_dom_node(node, this.#container, before);
-    }
-
-    applyBatch(batch) {
-        if (!Array.isArray(batch)) return;
-        for (const op of batch) {
-            if (!op || !op.type) continue;
-            switch (op.type) {
-                case 'remove': this.removeItem(op.key); break;
-                case 'move':   this.moveItem(op.key, op.after_key); break;
+    #setLayout([serial, order]) {
+        this.#serial = serial;
+        this.#order = order;
+        this.#wanted = new Set(order);
+        for (const [token, node] of this.#byToken) {
+            if (token <= serial && !this.#wanted.has(token)) {
+                this.#byToken.delete(token);
+                this.#discard(node);
             }
         }
+        this.#placeItems();
     }
 
-    keys() { return [...this.#byKey.keys()]; }
-    size() { return this.#byKey.size; }
+    #placeItems() {
+        let previous = null;
+        for (const token of this.#order) {
+            const node = this.#byToken.get(token);
+            if (!node) continue;
+            const before = previous ? previous.nextSibling : this.#container.firstChild;
+            if (node !== before) {
+                if (node.parentNode === this.#container) {
+                    window.Bonito.Sessions.move_dom_node(node, this.#container, before);
+                } else {
+                    this.#container.insertBefore(node, before);
+                }
+            }
+            previous = node;
+        }
+    }
 }
 
-// Replay operations in order, including ones sent while the module was loading.
-export function attach(container) {
-    const pending = container.bonitoKeyedList.pending;
-    const list = new KeyedList(container);
+export function attach(container, layout) {
+    const pending = container.bonitoKeyedList?.pending ?? [];
+    const list = new KeyedList(container, layout);
     container.bonitoKeyedList = list;
-    for (const apply of pending) apply(list);
+    for (const {token, elem} of pending) list.insertItem(token, elem);
     return list;
 }

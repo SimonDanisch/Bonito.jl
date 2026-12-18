@@ -215,6 +215,26 @@ end
     close(session)
 end
 
+# Compiling a handler on its first use is not a slow handler. Under code coverage
+# (CI's Pkg.test) every first message compiles, and a slow runner took 0.66 s on
+# the first JSDoneLoading, failing the "serve workload logs no warning" test.
+@eval compile_heavy(x) = $(Expr(:block, [:(x = sin(x + $i)) for i in 1:2000]..., :x))
+@testset "compiling a handler is not a slow message" begin
+    session = fresh_offline_session()
+    obs = Observable(0.0)
+    add_cached!(() -> nothing, session, Dict{String,Any}(), obs)
+    on(session, obs) do v
+        compile_heavy(v)
+    end
+    slow = 0.1
+    timed = @timed Test.collect_test_logs(() -> process_message(session, update_message_bytes(obs.id, 1.0); slow))
+    logs, _ = timed.value
+    # the message compiled for longer than the limit, and still is not slow
+    @test timed.compile_time >= slow
+    @test !any(l -> occursin("slow message", l.message), logs)
+    close(session)
+end
+
 @testset "listener errors propagate without invoking the callback twice" begin
     session = fresh_offline_session()
     obs = Observable(0)

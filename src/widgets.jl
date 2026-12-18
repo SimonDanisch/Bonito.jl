@@ -1154,7 +1154,7 @@ FileInput(value::Observable{Vector{String}}; multiple = true) = FileInput(value,
 FileInput(; kws...) = FileInput(Observable([""]); kws...)
 
 function Bonito.jsrender(session::Session, fi::FileInput)
-    return DOM.input(; type="file", onchange=Notify(fi.value, TargetFiles()), multiple=fi.multiple)
+    return jsrender(session, DOM.input(; type="file", onchange=Notify(fi.value, TargetFiles()), multiple=fi.multiple))
 end
 
 # ChoicesBox

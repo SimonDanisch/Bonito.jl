@@ -63,7 +63,7 @@ rendered anew when it changes.
 function render_observable(dom::WasmDOM, session::Session, observable::Observable)
     scope = current_scope(dom)
     value = observable[]
-    if value isa Union{AbstractString,Number,Symbol}
+    if eltype(observable) <: Union{AbstractString,Number,Symbol}
         node = textnode!(dom, string(value))
         push!(scope.observers, on(observable) do value
             operate!(dom, DOMOperation.SETTEXT, node, string(value))
@@ -106,14 +106,93 @@ struct WasmKeyedChildren
     children::Dict{String,Tuple{Int32,WasmScope}}
 end
 
-function keyed_container(dom::WasmDOM, session::Session, container::Node)
-    node = render_node(dom, session, container)
-    return node, WasmKeyedChildren(session, dom, node, Dict{String,Tuple{Int32,WasmScope}}())
+# Move surviving children into their final relative order before inserting new ones.
+# Each insert can then refer to its actual predecessor, including another new child.
+function diff_keyed_list(old_keys::Vector{String}, new_keys::Vector{String})
+    new_set = Set(new_keys)
+    old_positions = Dict(key => i for (i, key) in enumerate(old_keys))
+    removes = [key for key in old_keys if key ∉ new_set]
+    inserts = Tuple{String,Union{String,Nothing}}[]
+    survivors = String[]
+    positions = Int[]
+    previous = nothing
+    for key in new_keys
+        position = get(old_positions, key, 0)
+        if position == 0
+            push!(inserts, (key, previous))
+        else
+            push!(survivors, key)
+            push!(positions, position)
+        end
+        previous = key
+    end
+
+    moves = Tuple{String,Union{String,Nothing}}[]
+    if !issorted(positions)
+        # Keep a longest increasing subsequence of old positions in place.
+        # Moving every other survivor is sufficient and avoids remounting it.
+        retained = retained_keyed_positions(positions)
+        previous = nothing
+        for (i, key) in enumerate(survivors)
+            retained[i] || push!(moves, (key, previous))
+            previous = key
+        end
+    end
+    return (; inserts, removes, moves)
 end
 
-function bind_keyed_items!(children::WasmKeyedChildren, items, update!)
-    push!(current_scope(children.dom).observers, on(update!, items; update=true))
-    return nothing
+function retained_keyed_positions(positions::Vector{Int})
+    tails = Int[]
+    predecessors = zeros(Int, length(positions))
+    for index in eachindex(positions)
+        length_index = searchsortedfirst(tails, index; by = i -> positions[i])
+        if length_index > 1
+            predecessors[index] = tails[length_index - 1]
+        end
+        if length_index > length(tails)
+            push!(tails, index)
+        else
+            tails[length_index] = index
+        end
+    end
+    retained = falses(length(positions))
+    index = last(tails)
+    while index != 0
+        retained[index] = true
+        index = predecessors[index]
+    end
+    return retained
+end
+
+function render_keyed_list(dom::WasmDOM, session::Session, list::KeyedList{T}) where {T}
+    node = render_node(dom, session, keyed_container(list.container))
+    target = WasmKeyedChildren(session, dom, node, Dict{String,Tuple{Int32,WasmScope}}())
+    previous_keys = String[]
+    observer = on(list.items; update=true) do items
+        keys = String[]
+        by_key = Dict{String,T}()
+        for item in items
+            key = string(list.keyfn(item))
+            haskey(by_key, key) && continue
+            by_key[key] = item
+            push!(keys, key)
+        end
+        previous_keys == keys && return nothing
+        change = diff_keyed_list(previous_keys, keys)
+        for key in change.removes
+            remove_child!(target, key)
+        end
+        for (key, after) in change.moves
+            move_child!(target, key, after)
+        end
+        for (key, after) in change.inserts
+            insert_child!(target, key, after, by_key[key])
+        end
+        previous_keys = keys
+        return nothing
+    end
+    push!(current_scope(dom).observers, observer)
+    return node
 end
 
 child_handle(children::WasmKeyedChildren, key::String) = first(children.children[key])
@@ -130,8 +209,6 @@ function move_child!(children::WasmKeyedChildren, key, after)
     insert_child!(children.dom, children.container.handle, child_handle(children, key), child_handle(children, after))
     return nothing
 end
-
-finish_keyed_update!(::WasmKeyedChildren) = nothing
 
 function insert_child!(children::WasmKeyedChildren, key, after, widget)
     dom = children.dom
