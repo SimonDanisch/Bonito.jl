@@ -202,7 +202,8 @@ end
     NumberInput(default_value; style=Styles(), dom_attributes...)
 
 A simple NumberInput, which can be styled via the `style::Styles` attribute, `style=nothing`
-turns off the default Bonito styling.
+turns off the default Bonito styling. For inputs backed by a fixed-width integer,
+blank, fractional, and out-of-range edits restore the previous value.
 
 ### Example
 
@@ -211,6 +212,29 @@ $(NUMBERINPUT_EXAMPLE)
 ```
 """
 NumberInput
+
+function number_input_change(value::Observable)
+    return js"event => {
+        const new_value = parseFloat(event.srcElement.value);
+        if ($(value).value != new_value) {
+            $(value).notify(new_value);
+        }
+    }"
+end
+
+function number_input_change(value::Observable{T}) where {T<:Base.BitInteger}
+    lower, upper = Float64(typemin(T)), Float64(typemax(T))
+    return js"""event => {
+        const input = event.target;
+        const observable = $(value);
+        const number = input.valueAsNumber;
+        if (!Number.isSafeInteger(number) || number < $(lower) || number > $(upper)) {
+            input.value = observable.value;
+        } else if (observable.value !== number) {
+            observable.notify(number);
+        }
+    }"""
+end
 
 function jsrender(session::Session, ni::NumberInput)
     style = get(ni.attributes, :style, Styles())
@@ -221,12 +245,7 @@ function jsrender(session::Session, ni::NumberInput)
         DOM.input(;
             type="number",
             value=ni.value,
-            onchange=js"event => {
-                const new_value = parseFloat(event.srcElement.value);
-                if ($(ni.value).value != new_value) {
-                    $(ni.value).notify(new_value);
-                }
-            }",
+            onchange=number_input_change(ni.value),
             ni.attributes...,
             style=css,
             autocomplete=autocomplete,
