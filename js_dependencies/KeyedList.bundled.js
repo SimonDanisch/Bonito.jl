@@ -1,62 +1,66 @@
-// dev/Bonito/js_dependencies/KeyedList.js
-var KeyedList = class {
-  #container;
-  #byKey = /* @__PURE__ */ new Map();
-  constructor(container, opsObs) {
-    this.#container = container;
-    opsObs.on((batch) => this.#applyBatch(batch));
-  }
-  insertItem(key, after_key, elem) {
-    if (!elem) return;
-    const ref = after_key != null ? this.#byKey.get(after_key) : null;
-    const before = ref ? ref.nextSibling : this.#container.firstChild;
-    this.#container.insertBefore(elem, before);
-    this.#byKey.set(key, elem);
-  }
-  removeItem(key) {
-    const node = this.#byKey.get(key);
-    if (!node) return;
-    node.remove();
-    this.#byKey.delete(key);
-  }
-  moveItem(key, after_key) {
-    const node = this.#byKey.get(key);
-    if (!node) return;
-    const ref = after_key != null ? this.#byKey.get(after_key) : null;
-    const before = ref ? ref.nextSibling : this.#container.firstChild;
-    window.Bonito.Sessions.move_dom_node(node, this.#container, before);
-  }
-  #applyBatch(batch) {
-    if (!Array.isArray(batch)) return;
-    for (const op of batch) {
-      if (!op || !op.type) continue;
-      switch (op.type) {
-        case "remove":
-          this.removeItem(op.key);
-          break;
-        case "move":
-          this.moveItem(op.key, op.after_key);
-          break;
-      }
+// deno-fmt-ignore-file
+// deno-lint-ignore-file
+// This code was bundled using `deno bundle` and it's not recommended to edit it manually
+
+class KeyedList {
+    #container;
+    #byToken = new Map();
+    #wanted = new Set();
+    #order = [];
+    #serial = 0;
+    constructor(container, layout){
+        this.#container = container;
+        layout.on((state)=>this.#setLayout(state));
+        this.#setLayout(layout.value);
     }
-  }
-  keys() {
-    return [...this.#byKey.keys()];
-  }
-  size() {
-    return this.#byKey.size;
-  }
-};
-function attach(container, opsObs) {
-  const stub = container.bonitoKeyedList;
-  const pending = stub && Array.isArray(stub.pending) ? stub.pending : [];
-  const kl = new KeyedList(container, opsObs);
-  container.bonitoKeyedList = kl;
-  for (const op of pending) {
-    kl.insertItem(op.key, op.after_key, op.elem);
-  }
-  return kl;
+    insertItem(token, elem) {
+        if (!elem) return;
+        if (this.#byToken.get(token) === elem) return;
+        if (token <= this.#serial && !this.#wanted.has(token) || this.#byToken.has(token)) {
+            this.#discard(elem);
+            return;
+        }
+        this.#byToken.set(token, elem);
+        if (this.#wanted.has(token)) this.#placeItems();
+    }
+    #discard(node) {
+        node.remove();
+        if (node.id) window.Bonito.send_close_session(node.id, "delete");
+    }
+    #setLayout([serial, order]) {
+        this.#serial = serial;
+        this.#order = order;
+        this.#wanted = new Set(order);
+        for (const [token, node] of this.#byToken){
+            if (token <= serial && !this.#wanted.has(token)) {
+                this.#byToken.delete(token);
+                this.#discard(node);
+            }
+        }
+        this.#placeItems();
+    }
+    #placeItems() {
+        let previous = null;
+        for (const token of this.#order){
+            const node = this.#byToken.get(token);
+            if (!node) continue;
+            const before = previous ? previous.nextSibling : this.#container.firstChild;
+            if (node !== before) {
+                if (node.parentNode === this.#container) {
+                    window.Bonito.Sessions.move_dom_node(node, this.#container, before);
+                } else {
+                    this.#container.insertBefore(node, before);
+                }
+            }
+            previous = node;
+        }
+    }
 }
-export {
-  attach
-};
+function attach(container, layout) {
+    const pending = container.bonitoKeyedList?.pending ?? [];
+    const list = new KeyedList(container, layout);
+    container.bonitoKeyedList = list;
+    for (const { token , elem  } of pending)list.insertItem(token, elem);
+    return list;
+}
+export { attach as attach };
