@@ -11,7 +11,7 @@
 const ELEMENT = 1, TEXTNODE = 2, SETTEXT = 4, SETATTRIBUTE = 5, SETFLAG = 6,
       SETPROPERTY = 7, APPEND = 8, INSERTAFTER = 9, REMOVE = 10, CLEAR = 11, RELEASE = 12,
       LISTEN = 13, MOUNT = 14, STYLE = 15, ADDCLASS = 16, SVG_ELEMENT = 17,
-      SETBOOLPROPERTY = 18;
+      SETBOOLPROPERTY = 18, REMOVEATTRIBUTE = 19, SETOPTIONS = 20;
 
 const nodes = [null];  // 0 is no node
 
@@ -66,6 +66,13 @@ export const functions = {
                 // a property of the element (`value` of an input), which the attribute only starts with
                 case SETPROPERTY: { const name = text(); nodes[node][name] = text(); break; }
                 case SETBOOLPROPERTY: { const name = text(); nodes[node][name] = op[i++] !== 0; break; }
+                case REMOVEATTRIBUTE: nodes[node].removeAttribute(text()); break;
+                case SETOPTIONS: {
+                    const select = nodes[node], length = op[i++];
+                    select.options.length = 0;
+                    for (let j = 0; j < length; j++) select.options.add(new Option(text(), j));
+                    break;
+                }
                 case APPEND: nodes[node].appendChild(nodes[op[i++]]); break;
                 // a node into `node` right after `after`, first for 0: where a keyed list puts an item
                 case INSERTAFTER: {

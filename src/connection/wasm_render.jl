@@ -132,7 +132,11 @@ function update_children!(session::Session, parent::PageNode, removed, moved)
     return nothing
 end
 
-function insert_child!(session::Session, parent::PageNode, after, value)
+reserve_children!(::Session, ::PageNode, inserts, mounted) = nothing
+child_reservation(::Nothing, index) = nothing
+cancel_child_reservations!(::Session, ::PageNode, ::Nothing, index) = nothing
+
+function insert_child!(session::Session, parent::PageNode, after, value, ::Nothing)
     dom = page_dom(session)
     owner = current_scope(dom)
     scope = child_scope!(owner)
@@ -179,10 +183,15 @@ function attribute!(session::Session, dom::WasmDOM, element::Int32, name::String
         set(value) = operate!(dom, DOMOperation.SETPROPERTY, element, name, string(value))
         push!(current_scope(dom).observers, on(set, observable))
     else
-        set_value(value) = name in ("value", "selectedIndex") && !(value isa Bool) ?
-            operate!(dom, DOMOperation.SETPROPERTY, element, name, string(value)) :
+        set_value(value) = if name in ("value", "selectedIndex") && !(value isa Bool)
+            operate!(dom, DOMOperation.SETPROPERTY, element, name, value === nothing ? "" : string(value))
+        elseif value === nothing
+            operate!(dom, DOMOperation.REMOVEATTRIBUTE, element, name)
+        else
             attribute!(session, dom, element, name, value)
-        set_value(observable[])
+        end
+        initial = observable[]
+        initial === nothing || set_value(initial)
         push!(current_scope(dom).observers, on(set_value, observable))
     end
     return nothing
@@ -244,6 +253,24 @@ function bind_callback!(dom::WasmDOM, session::Session, observable::Observable, 
         push!(current_scope(dom).observers, on(value -> operate!(dom, DOMOperation.SETTEXT, element, string(value)), observable))
     end
     push!(get!(Vector{Any}, dom.bindings, set.node), bind)
+    return nothing
+end
+
+function bind_select!(dom::WasmDOM, session::Session, node::Node, options::Observable, index::Observable)
+    bind = function (element)
+        scope = current_scope(dom)
+        push!(scope.observers, on(index) do selected
+            operate!(dom, DOMOperation.SETPROPERTY, element, "selectedIndex", string(selected - 1))
+        end)
+        push!(scope.observers, on(options) do labels
+            operate!(dom, DOMOperation.SETOPTIONS, element, length(labels))
+            for label in labels
+                operands!(dom, label)
+            end
+            index[] == 1 || (index[] = 1)
+        end)
+    end
+    push!(get!(Vector{Any}, dom.bindings, node), bind)
     return nothing
 end
 

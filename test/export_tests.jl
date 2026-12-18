@@ -12,6 +12,75 @@
         close(session)
     end
 end
+
+@testset "MainThread dropdown and attribute updates in the browser" begin
+    window = TestWindow(URI("about:blank"))
+    batches = String[]
+    conn = Ref{Bonito.WasmConnection}()
+    function capture(operations)
+        strings = Dict(string(UInt(pointer(s))) => s for s in conn[].dom.texts)
+        push!(batches, Bonito.JSON.json((; operations, strings)))
+        return nothing
+    end
+    host = Bonito.OfflineWasmHost(Channel{Vector{UInt8}}(0), _ -> capture)
+    conn[] = Bonito.WasmConnection(host; runner=Bonito.MainThread())
+    session = Bonito.wasm_page_session(conn[])
+    function flush_to_browser()
+        Bonito.flush!(conn[].dom)
+        for batch in batches
+            run(window, "window.applyBatch($batch)")
+        end
+        empty!(batches)
+    end
+    try
+        source = read(Bonito.bundle_path(Bonito.WasmDOMLib), String)
+        module_url = Bonito.JSON.json(Bonito.to_data_url(source, "application/javascript"))
+        @test run(window, """
+            import($module_url).then(({functions}) => {
+                window.events = [];
+                window.whisk = {post: bytes => window.events.push([...bytes])};
+                window.applyBatch = ({operations, strings}) => {
+                    functions.apply.call({array: () => operations, text: address => strings[address]}, 0, operations.length);
+                    return true;
+                };
+                return true;
+            })
+            """) == true
+        dropdown = Dropdown(["First", "Second", "Third"]; index=2, id="choices")
+        status = Observable{Union{String,Nothing}}("busy")
+        app = App(() -> DOM.div(dropdown, DOM.div(; id="status", dataState=status)))
+        Bonito.mount!(session, app)
+        flush_to_browser()
+        @test run(window, "document.getElementById('choices').selectedIndex") == 1
+        @test run(window, "document.getElementById('status').getAttribute('data-state')") == "busy"
+        bytes = run(window, """
+            (() => {
+                const select = document.getElementById('choices');
+                select.selectedIndex = 2;
+                select.dispatchEvent(new Event('change'));
+                return window.events.shift();
+            })()
+            """)
+        listener, value = Bonito.dom_event(UInt8.(bytes))
+        Bonito.event!(conn[].dom, listener, value)
+        @test dropdown.option_index[] == 3
+        @test dropdown.value[] == "Third"
+        dropdown.option_index[] = 2
+        flush_to_browser()
+        @test run(window, "document.getElementById('choices').selectedIndex") == 1
+        dropdown.options[] = ["New first", "New second"]
+        status[] = nothing
+        flush_to_browser()
+        @test run(window, "document.getElementById('choices').value") == "0"
+        @test run(window, "document.getElementById('choices').selectedOptions[0].text") == "New first"
+        @test dropdown.option_index[] == 1
+        @test !run(window, "document.getElementById('status').hasAttribute('data-state')")
+    finally
+        Bonito.release!(conn[].dom, conn[].dom.scope)
+        close(session)
+        close(window)
+    end
+end
 # Inspired by BonitoBook.export_html patterns, without depending on BonitoBook.
 # Each test exports an App to a standalone HTML file, loads it in an ElectronCall window,
 # and verifies the content is correct.

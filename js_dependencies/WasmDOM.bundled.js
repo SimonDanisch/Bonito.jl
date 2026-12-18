@@ -83,6 +83,16 @@ const functions = {
                         nodes[node][name] = op[i++] !== 0;
                         break;
                     }
+                case 19:
+                    nodes[node].removeAttribute(text());
+                    break;
+                case 20:
+                    {
+                        const select = nodes[node], length = op[i++];
+                        select.options.length = 0;
+                        for(let j = 0; j < length; j++)select.options.add(new Option(text(), j));
+                        break;
+                    }
                 case 8:
                     nodes[node].appendChild(nodes[op[i++]]);
                     break;

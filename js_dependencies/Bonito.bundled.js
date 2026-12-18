@@ -3948,6 +3948,9 @@ class DOMChildren {
         this.#nodes.set(id, document.createComment(""));
         this.move(id, after);
     }
+    reserve(ids, predecessors) {
+        for(let i = 0; i < ids.length; i++)this.insert(ids[i], predecessors[i]);
+    }
     move(id, after) {
         const node = this.#nodes.get(id);
         const before = after === 0 ? this.#parent.firstChild : this.#nodes.get(after).nextSibling;

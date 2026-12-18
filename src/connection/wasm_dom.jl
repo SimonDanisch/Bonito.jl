@@ -99,7 +99,8 @@ end
 #   RELEASE count nodes...    LISTEN node event listener what stop (see PageListener)
 #   MOUNT node                STYLE 0 rules (CSS for the page's head)
 #   ADDCLASS node class       SVG_ELEMENT node tag
-#   SETBOOLPROPERTY node name on
+#   SETBOOLPROPERTY node name on   REMOVEATTRIBUTE node name
+#   SETOPTIONS node count labels...
 module DOMOperation
 @enum Operation::Int32 begin
     ELEMENT = 1
@@ -119,6 +120,8 @@ module DOMOperation
     ADDCLASS
     SVG_ELEMENT
     SETBOOLPROPERTY
+    REMOVEATTRIBUTE
+    SETOPTIONS
 end
 end
 
@@ -146,7 +149,7 @@ done to the DOM is written down (`operate!`) and handed to the page's function `
 (`js("apply")`, Whisk's `WhiskHost.JSFunction`) in one call: at the end of an event, of
 mounting, and else when Julia next waits (`flush!`).
 
-What is made goes into the scope that is current (`scopes`, see `within`), and is let go
+What is made goes into the scope that is current in the rendering task (see `within`), and is let go
 of with it. `bindings` are what is to be done with the element of a node once it exists
 (a typed `onjs` for a node not rendered yet); `styles` the classes whose CSS the page has.
 """
@@ -160,7 +163,6 @@ mutable struct WasmDOM
     const listeners::Dict{UInt32,PageListener}
     next_listener::UInt32
     const scope::WasmScope  # what the page shows for as long as it is open
-    const scopes::Vector{WasmScope}
     const bindings::IdDict{Any,Vector{Any}}
     const styles::Set{String}
     const collector::IdleCollector
@@ -169,21 +171,14 @@ end
 function WasmDOM(apply)
     scope = WasmScope()
     return WasmDOM(apply, Float64[], String[], Int32[], Int32(0), false, Dict{UInt32,PageListener}(), UInt32(0),
-                   scope, WasmScope[scope], IdDict{Any,Vector{Any}}(), Set{String}(), IdleCollector())
+                   scope, IdDict{Any,Vector{Any}}(), Set{String}(), IdleCollector())
 end
 
 "The scope that what is made now goes into."
-current_scope(dom::WasmDOM) = last(dom.scopes)
+current_scope(dom::WasmDOM) = get(task_local_storage(), dom, dom.scope)::WasmScope
 
 "`f()`, with what it makes going into `scope`."
-function within(f, dom::WasmDOM, scope::WasmScope)
-    push!(dom.scopes, scope)
-    try
-        return f()
-    finally
-        pop!(dom.scopes)
-    end
-end
+within(f, dom::WasmDOM, scope::WasmScope) = task_local_storage(f, dom, scope)
 
 operands!(::WasmDOM) = nothing
 @inline function operands!(dom::WasmDOM, x::Real, rest...)

@@ -5,17 +5,30 @@ child_type(::Node) = Int
 child_id(id::Int) = id
 child_id(::Nothing) = 0
 
-function insert_child!(session::Session, parent::Node, after, value)
-    # A reservation keeps its identity until its content arrives. Never reuse
-    # the ID, even when the same key is removed and immediately reinserted.
-    id = Threads.atomic_add!(dom_uuid_counter(session), 1) + 1
-    evaljs(session, js"""Bonito.Sessions.dom_children($(parent))?.insert($id, $(child_id(after)))""")
-    try
-        dom_in_js(session, value, js"elem => Bonito.Sessions.mount_dom_child($(parent), $id, elem)")
-    catch
-        evaljs(session, js"""Bonito.Sessions.dom_children($(parent))?.remove($id)""")
-        rethrow()
+function reserve_children!(session::Session, parent::Node, inserts, mounted)
+    isempty(inserts) && return Int[]
+    # Reserve the positions together, before any child renderer can yield.
+    # IDs remain unique even if a key is removed before its content arrives.
+    ids = Vector{Int}(undef, length(inserts))
+    predecessors = similar(ids)
+    reserved = Dict{String,Int}()
+    for (i, (key, after)) in enumerate(inserts)
+        predecessors[i] = isnothing(after) ? 0 : get(() -> mounted[after], reserved, after)
+        ids[i] = reserved[key] = Threads.atomic_add!(dom_uuid_counter(session), 1) + 1
     end
+    evaljs(session, js"""Bonito.Sessions.dom_children($(parent))?.reserve($ids, $predecessors)""")
+    return ids
+end
+
+child_reservation(ids::Vector{Int}, index) = ids[index]
+
+function cancel_child_reservations!(session::Session, parent::Node, ids::Vector{Int}, first)
+    first > length(ids) && return nothing
+    return update_children!(session, parent, @view(ids[first:end]), ())
+end
+
+function insert_child!(session::Session, parent::Node, after, value, id::Int)
+    dom_in_js(session, value, js"elem => Bonito.Sessions.mount_dom_child($(parent), $id, elem)")
     return id
 end
 

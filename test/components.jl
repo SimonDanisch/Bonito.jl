@@ -89,6 +89,20 @@ end
     @test Bonito.wait_for(() -> attributes() == [false, "false", "false"]) == :success
 end
 
+@testset "Dropdown stays in sync as options change" begin
+    dropdown = Dropdown(["First", "Second", "Third"]; index=2)
+    app = App(() -> dropdown)
+    display(edisplay, app)
+    Bonito.wait_for_ready(app)
+    session = app.session[]
+    selected() = evaljs_value(session, js"document.querySelector('select').selectedOptions[0].text")
+    @test selected() == "Second"
+    dropdown.option_index[] = 3
+    @test Bonito.wait_for(() -> selected() == "Third") === :success
+    dropdown.options[] = ["New first", "New second"]
+    @test Bonito.wait_for(() -> dropdown.option_index[] == 1 && selected() == "New first") === :success
+end
+
 struct KeyedListTestRow
     id::String
     label::String
@@ -96,6 +110,19 @@ end
 
 Bonito.jsrender(session::Session, row::KeyedListTestRow) =
     Bonito.jsrender(session, DOM.span(row.label; class = "keyed-list-test-row"))
+
+@testset "KeyedList reserves a batch of insertions in one message" begin
+    items = Observable(Int[])
+    session = Session(Bonito.NoConnection(); asset_server=Bonito.NoServer())
+    try
+        Bonito.jsrender(session, Bonito.KeyedList(items; key=identity))
+        empty!(session.message_queue)
+        items[] = [1, 2, 3, 4]
+        @test length(session.message_queue) == 5
+    finally
+        close(session)
+    end
+end
 
 @testset "KeyedList ignores a delayed insertion after removing its key" begin
     items = Observable(KeyedListTestRow[])

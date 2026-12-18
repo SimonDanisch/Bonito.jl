@@ -107,14 +107,18 @@ function jsrender(session::Session, list::KeyedList{T}) where {T}
         for key in change.removes
             delete!(mounted, key)
         end
+        reservations = reserve_children!(session, parent, change.inserts, mounted)
+        inserted = 0
         try
-            for (key, after) in change.inserts
+            for (i, (key, after)) in enumerate(change.inserts)
                 predecessor = isnothing(after) ? nothing : mounted[after]
-                mounted[key] = insert_child!(session, parent, predecessor, by_key[key])
+                mounted[key] = insert_child!(session, parent, predecessor, by_key[key], child_reservation(reservations, i))
+                inserted = i
             end
         catch
             # The surviving children are already ordered if rendering a new one fails.
             previous[] = filter!(key -> haskey(mounted, key), keys)
+            cancel_child_reservations!(session, parent, reservations, inserted + 1)
             rethrow()
         end
         previous[] = keys

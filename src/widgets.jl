@@ -286,44 +286,15 @@ function Dropdown(options; index=1, option_to_string=string, style=Styles(), att
 end
 
 function jsrender(session::Session, dropdown::Dropdown)
-    string_options = map(x-> map(dropdown.option_to_string, x), session, dropdown.options)
-    onchange = js"""
-    function onload(element) {
-        function onchange(e) {
-            if (element === e.srcElement) {
-                ($(dropdown.option_index)).notify(element.selectedIndex + 1);
-            }
-        }
-        element.addEventListener("change", onchange);
-        element.selectedIndex = $(dropdown.option_index[] - 1)
-        function set_option_index(index) {
-            if (element.selectedIndex === index - 1) {
-                return
-            }
-            element.selectedIndex = index - 1;
-        }
-        $(dropdown.option_index).on(set_option_index);
-        function set_options(opts) {
-            element.selectedIndex = 0;
-            // https://stackoverflow.com/questions/3364493/how-do-i-clear-all-options-in-a-dropdown-box
-            element.options.length = 0;
-            opts.forEach((opt, i) => element.options.add(new Option(opts[i], i)));
-            // Resetting selectedIndex to 0 here silently desynced Julia,
-            // which still believed the old `option_index`. Notify it (1-based)
-            // so both sides agree on the new selection.
-            if ($(dropdown.option_index).value !== 1) {
-                ($(dropdown.option_index)).notify(1);
-            }
-        }
-        $(string_options).on(set_options);
-    }
-    """
-    option2div(x) = DOM.option(x)
-    dom = map(options -> map(option2div, options), session, string_options)[]
-
+    options = map(session, dropdown.options) do values
+        [string(dropdown.option_to_string(value)) for value in values]
+    end
+    index = dropdown.option_index
+    children = [DOM.option(label; selected = i == index[]) for (i, label) in enumerate(options[])]
     autocomplete = get(dropdown.attributes, :autocomplete, "off")
-    select = DOM.select(dom; style=dropdown.style, dropdown.attributes..., autocomplete=autocomplete)
-    Bonito.onload(session, select, onchange)
+    select = DOM.select(children; style=dropdown.style, onchange=Notify(index, TargetIndex()),
+                        dropdown.attributes..., autocomplete=autocomplete)
+    bind_select!(dom_renderer(connection(session)), session, select, options, index)
     return jsrender(session, select)
 end
 

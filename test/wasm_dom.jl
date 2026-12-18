@@ -16,6 +16,31 @@ using Bonito: Observable
     @test Bonito.Hyperscript.attrs(node)["aria-current"] == "page"
 end
 
+@testset "Wasm DOM scopes stay with their rendering task" begin
+    dom = Bonito.WasmDOM(_ -> nothing)
+    first_scope, second_scope = Bonito.WasmScope(), Bonito.WasmScope()
+    entered, first_resume, second_resume = (Channel{Nothing}(1) for _ in 1:3)
+    function render(scope, resume, text)
+        Bonito.within(dom, scope) do
+            put!(entered, nothing)
+            take!(resume)
+            Bonito.textnode!(dom, text)
+        end
+    end
+    first_render = @async render(first_scope, first_resume, "first")
+    take!(entered)
+    second_render = @async render(second_scope, second_resume, "second")
+    take!(entered)
+    put!(first_resume, nothing)
+    first_node = fetch(first_render)
+    put!(second_resume, nothing)
+    second_node = fetch(second_render)
+    @test first_scope.handles == [first_node]
+    @test second_scope.handles == [second_node]
+    Bonito.release!(dom, first_scope)
+    @test dom.free == [first_node]
+end
+
 mutable struct MockNode
     tag::String                 # "#text" for a text node
     text::String
