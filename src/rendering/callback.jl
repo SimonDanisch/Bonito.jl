@@ -137,8 +137,19 @@ onjs(session::Session, obs::Observable, callback::JSCallback) =
 bind_callback!(renderer, session::Session, obs::Observable, callback::JSCallback) =
     onjs(session, obs, compile_js_callback(session, callback))
 
-function bind_select!(::Nothing, session::Session, node::Hyperscript.Node, options::Observable, index::Observable, change::JSCallback)
-    onchange = compile_js_callback(session, change)
+"""
+    bind_select!(session, node, labels, selected_index)
+
+Keep a `<select>` in sync with its option labels and one-based selected index.
+Browser selection changes update the index alongside any caller-supplied `onchange`.
+"""
+function bind_select!(session::Session, node::Hyperscript.Node, labels::Observable, selected_index::Observable)
+    renderer = dom_renderer(connection(session))
+    onchange = compile_js_callback(session, Notify(selected_index, TargetIndex()))
+    return bind_select!(renderer, session, node, labels, selected_index, onchange)
+end
+
+function bind_select!(::Nothing, session::Session, node::Hyperscript.Node, options::Observable, index::Observable, onchange::JSCode)
     onload(session, node, js"""
         element => {
             element.addEventListener("change", $(onchange));

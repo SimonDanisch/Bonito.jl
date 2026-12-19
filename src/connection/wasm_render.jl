@@ -256,8 +256,7 @@ function bind_callback!(dom::WasmDOM, session::Session, observable::Observable, 
     return nothing
 end
 
-function bind_select!(dom::WasmDOM, session::Session, node::Node, options::Observable, index::Observable, change::JSCallback)
-    onchange = compile_js_callback(session, change)
+function bind_select!(dom::WasmDOM, ::Session, node::Node, options::Observable, index::Observable, onchange::PageListener)
     bind = function (element)
         listen!(dom, element, "change", onchange)
         scope = current_scope(dom)
