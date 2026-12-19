@@ -292,9 +292,9 @@ function jsrender(session::Session, dropdown::Dropdown)
     index = dropdown.option_index
     children = [DOM.option(label; selected = i == index[]) for (i, label) in enumerate(options[])]
     autocomplete = get(dropdown.attributes, :autocomplete, "off")
-    select = DOM.select(children; style=dropdown.style, onchange=Notify(index, TargetIndex()),
-                        dropdown.attributes..., autocomplete=autocomplete)
-    bind_select!(dom_renderer(connection(session)), session, select, options, index)
+    select = DOM.select(children; style=dropdown.style, dropdown.attributes..., autocomplete=autocomplete)
+    # Keep selection updates independent of a caller-supplied onchange.
+    bind_select!(dom_renderer(connection(session)), session, select, options, index, Notify(index, TargetIndex()))
     return jsrender(session, select)
 end
 

@@ -137,9 +137,11 @@ onjs(session::Session, obs::Observable, callback::JSCallback) =
 bind_callback!(renderer, session::Session, obs::Observable, callback::JSCallback) =
     onjs(session, obs, compile_js_callback(session, callback))
 
-function bind_select!(::Nothing, session::Session, node::Hyperscript.Node, options::Observable, index::Observable)
+function bind_select!(::Nothing, session::Session, node::Hyperscript.Node, options::Observable, index::Observable, change::JSCallback)
+    onchange = compile_js_callback(session, change)
     onload(session, node, js"""
         element => {
+            element.addEventListener("change", $(onchange));
             const index = $(index);
             const setIndex = selected => {
                 if (element.selectedIndex !== selected - 1) element.selectedIndex = selected - 1;

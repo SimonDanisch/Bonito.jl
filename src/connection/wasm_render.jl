@@ -256,8 +256,10 @@ function bind_callback!(dom::WasmDOM, session::Session, observable::Observable, 
     return nothing
 end
 
-function bind_select!(dom::WasmDOM, session::Session, node::Node, options::Observable, index::Observable)
+function bind_select!(dom::WasmDOM, session::Session, node::Node, options::Observable, index::Observable, change::JSCallback)
+    onchange = compile_js_callback(session, change)
     bind = function (element)
+        listen!(dom, element, "change", onchange)
         scope = current_scope(dom)
         push!(scope.observers, on(index) do selected
             operate!(dom, DOMOperation.SETPROPERTY, element, "selectedIndex", string(selected - 1))
