@@ -1,0 +1,5 @@
+»ukîŸ$ae9a96ce-8b72-4ef2-ad8a-e243d56ad68a§root«2«/jìŸ$ae9a96ce-8b72-4ef2-ad8a-e243d56ad68a§root‘ê»ì»
+kîŸ$ae9a96ce-8b72-4ef2-ad8a-e243d56ad68a§root«E«BjìŸ$ae9a96ce-8b72-4ef2-ad8a-e243d56ad68a§root«ë«eí§1302®Click me«ìÉ®msg_type°1ßpayload«pfìÄŸ2return x=> Bonito.lookup_node("134").innerText = xŸ8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:135£obs«h§1302»ÕkîŸ$ae9a96ce-8b72-4ef2-ad8a-e243d56ad68a§root«=«:jìŸ$ae9a96ce-8b72-4ef2-ad8a-e243d56ad68a§root«ë«eí§1303¬»]Ç®msg_type°2ßpayload»EfìÅ≥7104483333660110046«h§1303ŸÎ{const e=Bonito.lookup_node("134");if(e){e["onclick"]=event=> __lookup_interpolated('7104483333660110046').notify(true);}else{console.warn('Bonito: skip '+"onclick"+' from '+"/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:131")}}Ÿ8/home/runner/work/Bonito.jl/Bonito.jl/src/widgets.jl:131»,kîŸ$ae9a96ce-8b72-4ef2-ad8a-e243d56ad68a§root«2«/jìŸ$ae9a96ce-8b72-4ef2-ad8a-e243d56ad68a§root‘ê«»Ç®msg_type°2ßpayload«±fìÄŸcif (typeof Bonito !== 'undefined' && Bonito.set_no_connection) {
+    Bonito.set_no_connection();
+}
+ŸH/home/runner/work/Bonito.jl/Bonito.jl/src/connection/no-connection.jl:13
