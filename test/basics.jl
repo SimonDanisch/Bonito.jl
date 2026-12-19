@@ -71,6 +71,24 @@ end
     @test isempty(mapped.listeners)
 end
 
+@testset "Session adopts its supplied deregistration callbacks" begin
+    observable = Observable(0)
+    value = Ref(0)
+    callbacks = [on(x -> value[] = x, observable)]
+    session = Session(NoConnection(); asset_server=NoServer(), deregister_callbacks=callbacks)
+    try
+        @test session.deregister_callbacks === callbacks
+        @test session.lifetime.lock === Bonito.deletion_lock(session)
+        observable[] = 1
+        @test value[] == 1
+    finally
+        close(session)
+    end
+    @test isempty(callbacks)
+    observable[] = 2
+    @test value[] == 1
+end
+
 struct DebugConnection <: Bonito.FrontendConnection
     io::IOBuffer
 end
