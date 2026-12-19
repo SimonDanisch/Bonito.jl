@@ -444,6 +444,72 @@ export function lookup_node(node_id) {
     return created === undefined ? null : created.deref() ?? null;
 }
 
+// A reserved position can be moved or removed before the subtree arrives.
+class DOMChildren {
+    #parent;
+    #nodes = new Map();
+
+    constructor(parent) {
+        this.#parent = parent;
+    }
+
+    insert(id, after) {
+        this.#nodes.set(id, document.createComment(""));
+        this.move(id, after);
+    }
+
+    reserve(ids, predecessors) {
+        for (let i = 0; i < ids.length; i++) this.insert(ids[i], predecessors[i]);
+    }
+
+    move(id, after) {
+        const node = this.#nodes.get(id);
+        const before = after === 0 ? this.#parent.firstChild : this.#nodes.get(after).nextSibling;
+        if (node !== before) move_dom_node(node, this.#parent, before);
+    }
+
+    update(removals, moves) {
+        for (const id of removals) this.remove(id);
+        let after = 0;
+        for (const id of moves) {
+            if (id <= 0) {
+                after = -id;
+            } else {
+                this.move(id, after);
+                after = id;
+            }
+        }
+    }
+
+    mount(id, node) {
+        const current = this.#nodes.get(id);
+        if (current === node) return;
+        if (current?.nodeType !== Node.COMMENT_NODE) {
+            send_close_session(node.id, "delete");
+            return;
+        }
+        current.replaceWith(node);
+        this.#nodes.set(id, node);
+    }
+
+    remove(id) {
+        const node = this.#nodes.get(id);
+        this.#nodes.delete(id);
+        node.remove();
+        if (node.id) send_close_session(node.id, "delete");
+    }
+}
+
+export function dom_children(parent) {
+    if (parent) return parent.bonitoDOMChildren ??= new DOMChildren(parent);
+}
+
+export function mount_dom_child(parent, id, node) {
+    const children = dom_children(parent);
+    if (children) children.mount(id, node);
+    else send_close_session(node.id, "delete");
+}
+
 // Resolves with the node once it is in the document, or with null as soon as
 // `wanted()` turns false. Not `lookup_node`: what waits here is content whose
 // code may find its own nodes in the document only, because an older Bonito

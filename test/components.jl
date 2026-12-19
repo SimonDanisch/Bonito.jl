@@ -89,6 +89,20 @@ end
     @test Bonito.wait_for(() -> attributes() == [false, "false", "false"]) == :success
 end
 
+@testset "Dropdown stays in sync as options change" begin
+    dropdown = Dropdown(["First", "Second", "Third"]; index=2)
+    app = App(() -> dropdown)
+    display(edisplay, app)
+    Bonito.wait_for_ready(app)
+    session = app.session[]
+    selected() = evaljs_value(session, js"document.querySelector('select').selectedOptions[0].text")
+    @test selected() == "Second"
+    dropdown.option_index[] = 3
+    @test Bonito.wait_for(() -> selected() == "Third") === :success
+    dropdown.options[] = ["New first", "New second"]
+    @test Bonito.wait_for(() -> dropdown.option_index[] == 1 && selected() == "New first") === :success
+end
+
 struct KeyedListTestRow
     id::String
     label::String
@@ -97,6 +111,19 @@ end
 Bonito.jsrender(session::Session, row::KeyedListTestRow) =
     Bonito.jsrender(session, DOM.span(row.label; class = "keyed-list-test-row"))
 
+@testset "KeyedList reserves a batch of insertions in one message" begin
+    items = Observable(Int[])
+    session = Session(Bonito.NoConnection(); asset_server=Bonito.NoServer())
+    try
+        Bonito.jsrender(session, Bonito.KeyedList(items; key=identity))
+        empty!(session.message_queue)
+        items[] = [1, 2, 3, 4]
+        @test length(session.message_queue) == 5
+    finally
+        close(session)
+    end
+end
+
 @testset "KeyedList ignores a delayed insertion after removing its key" begin
     items = Observable(KeyedListTestRow[])
     app = App(() -> DOM.div(Bonito.KeyedList(items; key = row -> row.id)))
@@ -104,18 +131,18 @@ Bonito.jsrender(session::Session, row::KeyedListTestRow) =
     Bonito.wait_for_ready(app)
     session = app.session[]
     attached = Bonito.wait_for() do
-        evaljs_value(session, js"Boolean(document.querySelector('.bonito-keyed-list')?.bonitoKeyedList?.insertItem)")
+        evaljs_value(session, js"Boolean(document.querySelector('.bonito-keyed-list'))")
     end
     @test attached == :success
     evaljs_value(session, js"""(() => {
-        const list = document.querySelector('.bonito-keyed-list').bonitoKeyedList;
+        const list = Bonito.Sessions.dom_children(document.querySelector('.bonito-keyed-list'));
         list.testInserts = [];
-        list.testDeliver = list.insertItem.bind(list);
-        list.insertItem = (...args) => list.testInserts.push(args);
+        list.testDeliver = list.mount.bind(list);
+        list.mount = (...args) => list.testInserts.push(args);
         return true;
     })()""")
     function queued()
-        evaljs_value(session, js"document.querySelector('.bonito-keyed-list').bonitoKeyedList.testInserts.length")
+        evaljs_value(session, js"document.querySelector('.bonito-keyed-list').bonitoDOMChildren.testInserts.length")
     end
     items[] = [KeyedListTestRow("same", "stale")]
     @test Bonito.wait_for(() -> queued() == 1) == :success
@@ -123,14 +150,66 @@ Bonito.jsrender(session::Session, row::KeyedListTestRow) =
     items[] = [KeyedListTestRow("same", "current")]
     @test Bonito.wait_for(() -> queued() == 2) == :success
     rows = evaljs_value(session, js"""(() => {
-        const list = document.querySelector('.bonito-keyed-list').bonitoKeyedList;
+        const container = document.querySelector('.bonito-keyed-list');
+        const list = container.bonitoDOMChildren;
         for (const args of list.testInserts.reverse()) list.testDeliver(...args);
+        list.mount = list.testDeliver;
+        list.original = container.querySelector('.keyed-list-test-row');
         return [...document.querySelectorAll('.keyed-list-test-row')].map(row => row.textContent);
     })()""")
     @test rows == ["current"]
+    items[] = [KeyedListTestRow("other", "other"), KeyedListTestRow("same", "ignored")]
+    prepended = Bonito.wait_for() do
+        evaljs_value(session, js"""(() => {
+            const container = document.querySelector('.bonito-keyed-list');
+            const rows = container.querySelectorAll('.keyed-list-test-row');
+            return rows.length === 2 && rows[0].textContent === 'other' &&
+                rows[1] === container.bonitoDOMChildren.original;
+        })()""")
+    end
+    @test prepended == :success
+    reverse!(items[])
+    notify(items)
+    reordered = Bonito.wait_for() do
+        evaljs_value(session, js"""(() => {
+            const container = document.querySelector('.bonito-keyed-list');
+            return container.querySelector('.keyed-list-test-row') === container.bonitoDOMChildren.original;
+        })()""")
+    end
+    @test reordered == :success
     items[] = KeyedListTestRow[]
     removed = Bonito.wait_for() do
         evaljs_value(session, js"document.querySelectorAll('.keyed-list-test-row').length") == 0
     end
     @test removed == :success
+
+    items[] = [KeyedListTestRow(string(i), string(i)) for i in 1:64]
+    @test Bonito.wait_for(() ->
+        evaljs_value(session, js"document.querySelectorAll('.keyed-list-test-row').length") == 64
+    ) == :success
+    evaljs_value(session, js"""(() => {
+        const container = document.querySelector('.bonito-keyed-list');
+        const list = container.bonitoDOMChildren;
+        const update = list.update.bind(list);
+        list.originalRows = [...container.children];
+        list.updates = 0;
+        list.update = (...args) => {
+            list.updates++;
+            update(...args);
+        };
+        return true;
+    })()""")
+    order = [1:8; 32:-1:9; 33:40; 63:-1:41]
+    items[] = items[][order]
+    bulk_updated = Bonito.wait_for() do
+        evaljs_value(session, js"""(() => {
+            const container = document.querySelector('.bonito-keyed-list');
+            const list = container.bonitoDOMChildren;
+            const rows = [...container.children];
+            const order = $order;
+            return list.updates === 1 && rows.length === order.length &&
+                rows.every((row, i) => row === list.originalRows[order[i] - 1]);
+        })()""")
+    end
+    @test bulk_updated === :success
 end

@@ -214,6 +214,15 @@ register_connection!(PlutoConnection) do
 end
 
 
+# last, so that it takes priority where it applies
+register_connection!(WasmConnection) do
+    return SERVES_WASM ? WasmConnection() : nothing
+end
+
+register_asset_server!(WasmAssetServer) do
+    return SERVES_WASM ? WasmAssetServer() : nothing
+end
+
 const COMPRESSION_ENABLED = RefValue{Bool}(false)
 
 default_compression() = COMPRESSION_ENABLED[]
