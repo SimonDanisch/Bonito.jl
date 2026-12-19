@@ -3924,6 +3924,75 @@ function lookup_node(node_id) {
     const created = CREATED_NODES.get(node_id);
     return created === undefined ? null : created.deref() ?? null;
 }
+function send_warning(message) {
+    console.warn(message);
+    send_to_julia({
+        msg_type: JavascriptWarning,
+        message: message
+    });
+}
+function send_close_session(session, subsession) {
+    send_to_julia({
+        msg_type: CloseSession,
+        session,
+        subsession
+    });
+}
+class DOMChildren {
+    #parent;
+    #nodes = new Map();
+    constructor(parent){
+        this.#parent = parent;
+    }
+    insert(id, after) {
+        this.#nodes.set(id, document.createComment(""));
+        this.move(id, after);
+    }
+    reserve(ids, predecessors) {
+        for(let i = 0; i < ids.length; i++)this.insert(ids[i], predecessors[i]);
+    }
+    move(id, after) {
+        const node = this.#nodes.get(id);
+        const before = after === 0 ? this.#parent.firstChild : this.#nodes.get(after).nextSibling;
+        if (node !== before) move_dom_node(node, this.#parent, before);
+    }
+    update(removals, moves) {
+        for (const id of removals)this.remove(id);
+        let after = 0;
+        for (const id of moves){
+            if (id <= 0) {
+                after = -id;
+            } else {
+                this.move(id, after);
+                after = id;
+            }
+        }
+    }
+    mount(id, node) {
+        const current = this.#nodes.get(id);
+        if (current === node) return;
+        if (current?.nodeType !== Node.COMMENT_NODE) {
+            send_close_session(node.id, "delete");
+            return;
+        }
+        current.replaceWith(node);
+        this.#nodes.set(id, node);
+    }
+    remove(id) {
+        const node = this.#nodes.get(id);
+        this.#nodes.delete(id);
+        node.remove();
+        if (node.id) send_close_session(node.id, "delete");
+    }
+}
+function dom_children(parent) {
+    if (parent) return parent.bonitoDOMChildren ??= new DOMChildren(parent);
+}
+function mount_dom_child(parent, id, node) {
+    const children = dom_children(parent);
+    if (children) children.mount(id, node);
+    else send_close_session(node.id, "delete");
+}
 function on_node_available(node_id, timeout, max_timeout = 30000, wanted = ()=>true) {
     return new Promise((resolve, reject)=>{
         let elapsed = 0;
@@ -4050,6 +4119,8 @@ const mod = {
     on_free: on_free,
     register_created_node: register_created_node,
     lookup_node: lookup_node,
+    dom_children: dom_children,
+    mount_dom_child: mount_dom_child,
     on_node_available: on_node_available,
     update_or_replace: update_or_replace,
     update_session_dom: update_session_dom,
@@ -4237,20 +4308,6 @@ const mod1 = {
     unpack_binary: unpack_binary,
     encode_binary: encode_binary
 };
-function send_warning(message) {
-    console.warn(message);
-    send_to_julia({
-        msg_type: JavascriptWarning,
-        message: message
-    });
-}
-function send_close_session(session, subsession) {
-    send_to_julia({
-        msg_type: CloseSession,
-        session,
-        subsession
-    });
-}
 function process_message(data) {
     try {
         switch(data.msg_type){
@@ -4484,4 +4541,3 @@ const Bonito = {
 window.Bonito = Bonito;
 export { mod1 as Protocol, base64decode1 as base64decode, base64encode1 as base64encode, decode_binary1 as decode_binary, encode_binary1 as encode_binary, decode_base64_message1 as decode_base64_message, fetch_binary as fetch_binary, on_refused as on_refused, load_script as load_script, mod2 as Connection, send_error1 as send_error, send_warning1 as send_warning, process_message1 as process_message, on_connection_open1 as on_connection_open, on_connection_close1 as on_connection_close, on_connection_connecting1 as on_connection_connecting, on_connection_expired1 as on_connection_expired, send_close_session1 as send_close_session, send_pingpong1 as send_pingpong, register_connection_indicator1 as register_connection_indicator, unregister_connection_indicator1 as unregister_connection_indicator, set_no_connection1 as set_no_connection, is_no_connection1 as is_no_connection, ConnectionStatus1 as ConnectionStatus, mod as Sessions, init_session1 as init_session, free_session1 as free_session, lock_loading1 as lock_loading, move_dom_node1 as move_dom_node, lookup_node1 as lookup_node, update_node_attribute as update_node_attribute, update_dom_node as update_dom_node, lookup_global_object1 as lookup_global_object, update_or_replace1 as update_or_replace, onany as onany, OBJECT_FREEING_LOCK1 as OBJECT_FREEING_LOCK, can_send_to_julia1 as can_send_to_julia, free_object1 as free_object, send_to_julia1 as send_to_julia, throttle_function as throttle_function };
 export { generate_state_key as generate_state_key };
-
