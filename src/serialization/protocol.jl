@@ -75,6 +75,25 @@ function message_listeners(session::Session, data::AbstractDict)
     return join(unique!(sites), ", ")
 end
 
+# A typed array the browser sends (`obs.notify(new Uint8Array(...))`) arrives as
+# the MsgPack extension Protocol.js packs it in, the same one Julia's vectors
+# travel in the other way (msgpack.jl). Turned into the Julia vector here,
+# wherever it sits in the value; everything else is left as MsgPack made it.
+decode_typed_arrays(x) = x
+function decode_typed_arrays(x::AbstractDict)
+    for k in collect(keys(x))
+        x[k] = decode_typed_arrays(x[k])
+    end
+    return x
+end
+decode_typed_arrays(x::Vector{Any}) = map!(decode_typed_arrays, x, x)
+function decode_typed_arrays(ext::MsgPack.Extension)
+    idx = Int(ext.type) - 0x10
+    checkbounds(Bool, JSTypedArrayEltypes, idx) || return ext
+    T = JSTypedArrayEltypes[idx]
+    return T === UInt8 ? ext.data : copy(reinterpret(T, ext.data))
+end
+
 # Decoded-frame entry point. Split out from the bytes path so a proxied worker
 # session can be handed an already-decoded frame (forwarded by the host's
 # `route_to_remote`) without a re-encode/decode round trip.
@@ -126,7 +145,7 @@ function process_message(session::Session, data::AbstractDict)
             @debug "Observable $(data["id"]) not found (or session closed/closing)"
         else
             try
-                Base.invokelatest(update_nocycle!, obj, data["payload"], session)
+                Base.invokelatest(update_nocycle!, obj, decode_typed_arrays(data["payload"]), session)
             finally
                 Threads.atomic_sub!(root.dispatch_count, 1)
             end

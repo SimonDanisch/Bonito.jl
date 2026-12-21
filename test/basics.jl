@@ -213,6 +213,33 @@ end
     end
 end
 
+@testset "typed arrays from the browser" begin
+    bytes = Observable{Any}(nothing)
+    floats = Observable{Any}(nothing)
+    nested = Observable{Any}(nothing)
+
+    function typed_array_app(s, r)
+        evaljs(s, js"""
+        $bytes.notify(new Uint8Array([1, 2, 255]));
+        $floats.notify(new Float32Array([1.5, -2]));
+        const view = new Uint8Array(new ArrayBuffer(8), 2, 3).fill(7);
+        $nested.notify({data: view, list: [new Int32Array([-1, 5])], n: 3});
+        """)
+        return DOM.div()
+    end
+
+    testsession(typed_array_app; port=8556) do app
+        @test bytes[] isa Vector{UInt8}
+        @test bytes[] == UInt8[1, 2, 255]
+        @test floats[] isa Vector{Float32}
+        @test floats[] == Float32[1.5, -2]
+        @test nested[]["data"] == UInt8[7, 7, 7]
+        @test nested[]["list"][1] isa Vector{Int32}
+        @test nested[]["list"][1] == Int32[-1, 5]
+        @test nested[]["n"] == 3
+    end
+end
+
 # @testset "" begin
 #     obs2 = Observable("hey")
 #     obs[] = App() do s
