@@ -228,6 +228,23 @@ end
         @test lazy.body == bytes[1:4]
     end
 
+    @testset "open-ended ranges answer in pieces" begin
+        parse_byte_range = Bonito.parse_byte_range
+        @test parse_byte_range("bytes=0-", 100; open_limit = 10) == (0, 9)
+        @test parse_byte_range("bytes=95-", 100; open_limit = 10) == (95, 99)
+        @test parse_byte_range("bytes=0-50", 100; open_limit = 10) == (0, 50)
+        @test parse_byte_range("bytes=-30", 100; open_limit = 10) == (70, 99)
+        # A video's first request for a big file: 8 MiB, not the file.
+        big = zeros(UInt8, 20 * 1024^2)
+        ra = RemoteAsset("k3", "video/mp4", length(big), big, NoFetchDriver())
+        first_piece = serve_remote_asset(Request("GET", "/assets/k3", ["Range" => "bytes=0-"]), ra)
+        @test first_piece.status == 206
+        @test length(first_piece.body) == 8 * 1024^2
+        @test header(first_piece, "Content-Range") == "bytes 0-8388607/20971520"
+        last_piece = serve_remote_asset(Request("GET", "/assets/k3", ["Range" => "bytes=16777216-"]), ra)
+        @test header(last_piece, "Content-Range") == "bytes 16777216-20971519/20971520"
+    end
+
     @testset "init bundle ships to the host asset server" begin
         host = Session(CaptureConnection(); compression_enabled=false)
         o = Observable(0)
