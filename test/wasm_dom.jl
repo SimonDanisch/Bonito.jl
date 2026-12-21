@@ -278,10 +278,12 @@ end
     textfield = Bonito.TextField("a"; id = "text")
     checkbox = Bonito.Checkbox(false; id = "check")
     slider = Bonito.Slider(1:10; id = "slide")
+    dropdown = Bonito.Dropdown(["one", "two"]; id="select")
     dynamic = Observable{Any}("Plain text")
     flag = Observable(false)
     svg = Bonito.SVG.svg(Bonito.SVG.circle(; id="circle", r=10); id="svg")
-    app = App(() -> DOM.div(button, textfield, checkbox, slider, svg, DOM.div(dynamic; id="dynamic", ariaHidden=flag)))
+    app = App(() -> DOM.div(button, textfield, checkbox, slider, dropdown, svg,
+                           DOM.div(dynamic; id="dynamic", ariaHidden=flag)))
     served = @async Bonito.serve(app, page; runner = Bonito.MainThread())
     @test eventually(() -> byid(page, "slide") !== nothing)
     @test textof(byid(page, "go")) == "Go"
@@ -306,6 +308,8 @@ end
     @test eventually(() -> byid(page, "dynamic").attributes["aria-hidden"] == "true")
     event!(page, byid(page, "slide"), "input", "4")
     @test eventually(() -> slider.value[] == 4)
+    event!(page, byid(page, "select"), "change", "1")
+    @test eventually(() -> dropdown.value[] == "two")
     @test textof(byid(page, "dynamic")) == "Plain text"
     leaf = Observable("A new element")
     nested = Observable{Any}(DOM.span(leaf))

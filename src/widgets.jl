@@ -286,15 +286,14 @@ function Dropdown(options; index=1, option_to_string=string, style=Styles(), att
 end
 
 function jsrender(session::Session, dropdown::Dropdown)
-    options = map(session, dropdown.options) do values
+    labels = map(session, dropdown.options) do values
         [string(dropdown.option_to_string(value)) for value in values]
     end
-    index = dropdown.option_index
-    children = [DOM.option(label; selected = i == index[]) for (i, label) in enumerate(options[])]
+    selected_index = dropdown.option_index
+    children = [DOM.option(label; selected = i == selected_index[]) for (i, label) in enumerate(labels[])]
     autocomplete = get(dropdown.attributes, :autocomplete, "off")
-    select = DOM.select(children; style=dropdown.style, onchange=Notify(index, TargetIndex()),
-                        dropdown.attributes..., autocomplete=autocomplete)
-    bind_select!(dom_renderer(connection(session)), session, select, options, index)
+    select = DOM.select(children; style=dropdown.style, dropdown.attributes..., autocomplete=autocomplete)
+    bind_select!(session, select, labels, selected_index)
     return jsrender(session, select)
 end
 

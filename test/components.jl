@@ -90,7 +90,8 @@ end
 end
 
 @testset "Dropdown stays in sync as options change" begin
-    dropdown = Dropdown(["First", "Second", "Third"]; index=2)
+    dropdown = Dropdown(["First", "Second", "Third"]; index=2,
+        onchange=js"event => { event.currentTarget.dataset.lastSelection = event.currentTarget.value; }")
     app = App(() -> dropdown)
     display(edisplay, app)
     Bonito.wait_for_ready(app)
@@ -101,6 +102,13 @@ end
     @test Bonito.wait_for(() -> selected() == "Third") === :success
     dropdown.options[] = ["New first", "New second"]
     @test Bonito.wait_for(() -> dropdown.option_index[] == 1 && selected() == "New first") === :success
+    @test evaljs_value(session, js"""(() => {
+        const select = document.querySelector('select');
+        select.selectedIndex = 1;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        return select.dataset.lastSelection === select.value;
+    })()""")
+    @test Bonito.wait_for(() -> dropdown.option_index[] == 2 && dropdown.value[] == "New second") === :success
 end
 
 struct KeyedListTestRow
