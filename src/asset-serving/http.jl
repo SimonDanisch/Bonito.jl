@@ -217,7 +217,12 @@ const CACHE_CONTROL_MUTABLE   = "public, max-age=86400, must-revalidate"
 # Returns 0-based inclusive `(start, stop)` clamped to the resource, or
 # `nothing` when there's no satisfiable range (caller serves the full 200).
 # Handles the open-ended (`bytes=500-`) and suffix (`bytes=-500`) forms.
-function parse_byte_range(range_header::AbstractString, total::Integer)
+# An open-ended range answers with at most `open_limit` bytes: a `<video>` asks
+# for `bytes=0-` and would otherwise get the whole file read into memory (and,
+# for a proxied asset, sent through the worker connection) in one response.
+# Browsers ask for the next piece themselves (RFC 9110 lets the server send
+# less than an open range asks for).
+function parse_byte_range(range_header::AbstractString, total::Integer; open_limit::Integer = 8 * 1024^2)
     m = match(r"^bytes=(\d*)-(\d*)$", strip(range_header))
     m === nothing && return nothing
     s_str, e_str = m.captures[1], m.captures[2]
@@ -229,7 +234,7 @@ function parse_byte_range(range_header::AbstractString, total::Integer)
         stop  = Int(total) - 1
     else
         start = parse(Int, s_str)
-        stop  = isempty(e_str) ? Int(total) - 1 : min(parse(Int, e_str), Int(total) - 1)
+        stop  = isempty(e_str) ? min(Int(total), start + Int(open_limit)) - 1 : min(parse(Int, e_str), Int(total) - 1)
     end
     (total == 0 || start > stop || start >= total) && return nothing
     return (start, stop)
