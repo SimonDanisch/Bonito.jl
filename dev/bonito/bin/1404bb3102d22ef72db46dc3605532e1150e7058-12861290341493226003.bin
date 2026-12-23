@@ -1,4 +1,4 @@
-»¸kîŸ$94ddb10b-e79a-40dc-b43f-0a181f6eb026§root«2«/jìŸ$94ddb10b-e79a-40dc-b43f-0a181f6eb026§root‘ê»óí»bkîŸ$94ddb10b-e79a-40dc-b43f-0a181f6eb026§root«2«/jìŸ$94ddb10b-e79a-40dc-b43f-0a181f6eb026§root‘ê»˝Ç®msg_type°2ßpayload»ÂfìÅ¥11609252753145547086íÀ@I¿£◊
+»¸kîŸ$d3b86233-7af0-459d-b5b9-10c206cc3327§root«2«/jìŸ$d3b86233-7af0-459d-b5b9-10c206cc3327§root‘ê»óí»bkîŸ$d3b86233-7af0-459d-b5b9-10c206cc3327§root«2«/jìŸ$d3b86233-7af0-459d-b5b9-10c206cc3327§root‘ê»˝Ç®msg_type°2ßpayload»ÂfìÅ¥11609252753145547086íÀ@I¿£◊
 =qÀø∑
 =p£◊
 ⁄ù    import('https://esm.sh/v133/leaflet@1.9.4/es2022/leaflet.mjs').then(L=> {
@@ -10,7 +10,7 @@
         }).addTo(map);
     })
 
-∫javascript-libraries.md:26»,kîŸ$94ddb10b-e79a-40dc-b43f-0a181f6eb026§root«2«/jìŸ$94ddb10b-e79a-40dc-b43f-0a181f6eb026§root‘ê«»Ç®msg_type°2ßpayload«±fìÄŸcif (typeof Bonito !== 'undefined' && Bonito.set_no_connection) {
+∫javascript-libraries.md:26»,kîŸ$d3b86233-7af0-459d-b5b9-10c206cc3327§root«2«/jìŸ$d3b86233-7af0-459d-b5b9-10c206cc3327§root‘ê«»Ç®msg_type°2ßpayload«±fìÄŸcif (typeof Bonito !== 'undefined' && Bonito.set_no_connection) {
     Bonito.set_no_connection();
 }
 ŸH/home/runner/work/Bonito.jl/Bonito.jl/src/connection/no-connection.jl:13
