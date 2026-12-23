@@ -602,6 +602,9 @@ end
 Construct a new root session. Allocates a fresh `RootSession` (holding the
 connection, inbox, locks, msgpack scratch, etc.), spawns the inbox-reader
 task, and returns the wrapping `Session`.
+
+Listeners supplied in `deregister_callbacks` belong to the session and are
+removed when it closes.
 """
 function Session(connection::Connection=default_connection();
                  id=string(uuid4()),
@@ -614,6 +617,7 @@ function Session(connection::Connection=default_connection();
                  js_comm=Observable{Union{Nothing, Dict{String, Any}}}(nothing),
                  on_close=Observable(false),
                  on_open=Observable(false),
+                 deregister_callbacks=Observables.ObserverFunction[],
                  session_objects=Dict{String, Any}(),
                  imports=OrderedSet{Asset}(),
                  title="Bonito App",
@@ -655,7 +659,7 @@ function Session(connection::Connection=default_connection();
         init_error,
         on_close,
         on_open,
-        Observables.ObservableLifetime(; lock = root_lock),
+        Observables.ObservableLifetime(deregister_callbacks, root_lock, false),
         session_objects,
         ignore_message,
         imports,
