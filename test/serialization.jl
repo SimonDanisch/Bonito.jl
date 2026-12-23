@@ -102,8 +102,13 @@ end
             roundtripped_js = evaljs(app, js"""$data""")
 
             for (key, value) in roundtripped_js
-                @test value isa MsgPack.Extension
-                if !occursin("vec", key)
+                if occursin("vec", key)
+                    # A typed array arrives as the Julia vector (Float16 as Float32,
+                    # which is what the browser gets for it).
+                    @test value isa Vector
+                    @test value == data[key]
+                else
+                    @test value isa MsgPack.Extension
                     @test value.type == 99
                 end
             end
