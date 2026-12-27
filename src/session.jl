@@ -1030,7 +1030,10 @@ function page_to_fragment(head, body, dom)
     )
 end
 
-function render_subsession(p::Session, data; init=false)
+render_subsession(p::Session, data; init=false) = render_span_subsession(p, data, init)
+
+# (not compiled for every type of `data`, nor into its caller: it goes into a span as it is)
+@noinline function render_span_subsession(p::Session, @nospecialize(data), init::Bool)
     return render_subsession(p, App(DOM.span(data); loading_page=nothing); init=init)
 end
 
@@ -1078,6 +1081,11 @@ function dom_in_js(parent::Session,  new_html, js_func)
         error("Updating the session dom for a closed session")
     end
     sub, html = render_subsession(parent, new_html; init=true)
+    return send_dom_in_js(parent, sub, html, js_func)
+end
+
+# (a function of its own: `dom_in_js` is compiled for every type of `new_html`, this is not)
+@noinline function send_dom_in_js(parent::Session, sub::Session, html, js_func)
     html_obs = Observable(html)
     update_dom = js"""($(js_func))($(html_obs).value)"""
     message = Bonito.SerializedMessage(

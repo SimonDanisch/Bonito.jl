@@ -28,9 +28,11 @@ function cancel_child_reservations!(session::Session, parent::Node, ids::Vector{
 end
 
 function insert_child!(session::Session, parent::Node, after, value, id::Int)
-    dom_in_js(session, value, js"elem => Bonito.Sessions.mount_dom_child($(parent), $id, elem)")
+    dom_in_js(session, value, mount_child_js(parent, id))
     return id
 end
+
+@noinline mount_child_js(parent::Node, id::Int) = js"elem => Bonito.Sessions.mount_dom_child($(parent), $id, elem)"
 
 function update_children!(session::Session, parent::Node, removed, moved)
     removals = collect(Int, removed)
