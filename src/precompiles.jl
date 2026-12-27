@@ -299,6 +299,7 @@ end
 @compile_workload begin
     # Render an app with the common widgets through the same path
     # `display`/`show(io, MIME"text/html"(), app)` takes at runtime.
+    rows = Observable(["first", "second"])
     app = App(; title = "precompile") do session::Session
         slider = Slider(1:10)
         button = Button("press")
@@ -312,6 +313,7 @@ end
         return DOM.div(
             DOM.h1("Bonito"),
             Bonito.Card(DOM.div(slider, button, textfield, checkbox, result)),
+            KeyedList(rows),
         )
     end
     # Everything below needs Bonito's singleton loopback server (`show`,
@@ -324,6 +326,9 @@ end
     # and always run `cleanup_globals()` afterwards.
     try
         show(IOBuffer(), MIME"text/html"(), app)
+        # What every keyed list shares is compiled by one that inserts, moves and removes.
+        rows[] = ["third", "second", "first"]
+        rows[] = ["first"]
 
         # Serve the app over a real loopback request and websocket exchange (like
         # HTTP.jl's own workload does): the listener/stream-handler/websocket-

@@ -79,85 +79,169 @@ function retained_keyed_positions(positions::Vector{Int})
     return retained
 end
 
-function jsrender(session::Session, list::KeyedList{T}) where {T}
-    parent = jsrender(session, keyed_container(list.container))
-    mounted = Dict{String,child_type(parent)}()
-    previous = Ref(String[])
-    pending = Vector{T}[]
-    updating = Ref(false)
+# A rendered list is compiled in two parts. Its bookkeeping is the same for every list and
+# compiled once: which children are mounted, what an update removes, moves and inserts,
+# and the order in which updates are applied. Only what touches an item is compiled for
+# the list's item type and key function (`item_keys`, `reconcile!`, `update!`), and it
+# reaches the bookkeeping by static calls. The bookkeeping is `@noinline`, or it would be
+# compiled into each list's part again.
 
-    function reconcile(items)
-        keys = String[]
-        by_key = Dict{String,T}()
-        for item in items
-            key = string(list.keyfn(item))
-            haskey(by_key, key) && continue
-            by_key[key] = item
-            push!(keys, key)
-        end
-        keys == previous[] && return nothing
+# The children a rendered list shows, and the updates waiting to be applied.
+mutable struct KeyedChildren{S<:Session,P,C}
+    const session::S
+    const parent::P
+    const mounted::Dict{String,C}
+    const pending::Vector{Any}
+    keys::Vector{String}
+    updating::Bool
+end
 
-        change = diff_keyed_list(previous[], keys)
-        if !isempty(change.removes) || !isempty(change.moves)
-            removed = (mounted[key] for key in change.removes)
-            moved = ((mounted[key], isnothing(after) ? nothing : mounted[after])
-                     for (key, after) in change.moves)
-            update_children!(session, parent, removed, moved)
-        end
-        for key in change.removes
-            delete!(mounted, key)
-        end
-        reservations = reserve_children!(session, parent, change.inserts, mounted)
-        inserted = 0
-        try
-            for (i, (key, after)) in enumerate(change.inserts)
-                predecessor = isnothing(after) ? nothing : mounted[after]
-                mounted[key] = insert_child!(session, parent, predecessor, by_key[key], child_reservation(reservations, i))
-                inserted = i
-            end
-        catch
-            # The surviving children are already ordered if rendering a new one fails.
-            previous[] = filter!(key -> haskey(mounted, key), keys)
-            cancel_child_reservations!(session, parent, reservations, inserted + 1)
-            rethrow()
-        end
-        previous[] = keys
-        return nothing
+# The children of a list in `container`, which is rendered here, without any yet.
+@noinline function KeyedChildren(session::Session, container::Union{Nothing,Node})
+    parent = jsrender(session, keyed_container(container))
+    return KeyedChildren(session, parent, Dict{String,child_type(parent)}(), Any[], String[], false)
+end
+
+# The children an update has to render: `inserts[i]` shows the item at `sources[i]`.
+struct KeyedInsertions{R}
+    keys::Vector{String}
+    inserts::Vector{Tuple{String,Union{String,Nothing}}}
+    sources::Vector{Int}
+    reservations::R
+end
+
+# Bring the mounted children to the order of `item_keys`, of which the first of each key
+# counts. Returns what is left to render, or nothing if the list shows these keys already.
+@noinline function place_survivors!(children::KeyedChildren, item_keys::Vector{String})
+    item_keys == children.keys && return nothing
+    keys = String[]
+    sources = Dict{String,Int}()
+    sizehint!(keys, length(item_keys))
+    for (i, key) in enumerate(item_keys)
+        haskey(sources, key) && continue
+        sources[key] = i
+        push!(keys, key)
     end
-
-    function update(items)
-        # A child's renderer can yield or notify the list itself. Apply edits in
-        # order without holding the session lock while running widget code.
-        @lock deletion_lock(session) begin
-            isclosed(session) && return nothing
-            if updating[]
-                push!(pending, copy(items))
-                return nothing
-            end
-            updating[] = true
-        end
-        try
-            while true
-                reconcile(items)
-                @lock deletion_lock(session) begin
-                    if isempty(pending) || isclosed(session)
-                        empty!(pending)
-                        updating[] = false
-                        return nothing
-                    end
-                    items = popfirst!(pending)
-                end
-            end
-        catch
-            @lock deletion_lock(session) begin
-                empty!(pending)
-                updating[] = false
-            end
-            rethrow()
-        end
+    keys == children.keys && return nothing
+    (; session, parent, mounted) = children
+    change = diff_keyed_list(children.keys, keys)
+    if !isempty(change.removes) || !isempty(change.moves)
+        removed = (mounted[key] for key in change.removes)
+        moved = ((mounted[key], isnothing(after) ? nothing : mounted[after])
+                 for (key, after) in change.moves)
+        update_children!(session, parent, removed, moved)
     end
+    for key in change.removes
+        delete!(mounted, key)
+    end
+    reservations = reserve_children!(session, parent, change.inserts, mounted)
+    return KeyedInsertions(keys, change.inserts, Int[sources[key] for (key, _) in change.inserts], reservations)
+end
 
-    on_dom(update, session, parent, list.items)
-    update(list.items[])
-    return parent
+# The child that `inserts[i]` goes after, which can be one inserted just before it.
+@noinline function child_before(children::KeyedChildren, insertions::KeyedInsertions, i::Int)
+    after = last(insertions.inserts[i])
+    return isnothing(after) ? nothing : children.mounted[after]
+end
+
+@noinline function mount_child!(children::KeyedChildren, insertions::KeyedInsertions, i::Int, child)
+    children.mounted[first(insertions.inserts[i])] = child
+    return nothing
+end
+
+# The surviving children are already ordered if rendering a new one fails.
+@noinline function abandon_inserts!(children::KeyedChildren, insertions::KeyedInsertions, first_missing::Int)
+    children.keys = filter!(key -> haskey(children.mounted, key), insertions.keys)
+    cancel_child_reservations!(children.session, children.parent, insertions.reservations, first_missing)
+    return nothing
+end
+
+# A child's renderer can yield or notify the list itself, so one update is applied at a
+# time and what arrives meanwhile waits in `pending`. `:run`: the caller applies its
+# update now. `:busy`: another is being applied and `queued` is nothing; the caller comes
+# back with a copy of its items to queue. `:done`: queued, or the session is closed.
+@noinline function start_update!(children::KeyedChildren, @nospecialize(queued))
+    @lock deletion_lock(children.session) begin
+        isclosed(children.session) && return :done
+        if children.updating
+            isnothing(queued) && return :busy
+            push!(children.pending, queued)
+            return :done
+        end
+        children.updating = true
+        return :run
+    end
+end
+
+# The update to apply next, or nothing: then the list is free for the next caller.
+@noinline function next_update!(children::KeyedChildren)
+    @lock deletion_lock(children.session) begin
+        if isempty(children.pending) || isclosed(children.session)
+            empty!(children.pending)
+            children.updating = false
+            return nothing
+        end
+        return popfirst!(children.pending)
+    end
+end
+
+@noinline function stop_updates!(children::KeyedChildren)
+    @lock deletion_lock(children.session) begin
+        empty!(children.pending)
+        children.updating = false
+    end
+    return nothing
+end
+
+function item_keys(keyfn::F, items::Vector{T}) where {F,T}
+    keys = Vector{String}(undef, length(items))
+    for i in eachindex(items)
+        keys[i] = string(keyfn(items[i]))
+    end
+    return keys
+end
+
+function reconcile!(children::KeyedChildren, keyfn::F, items::Vector{T}) where {F,T}
+    insertions = place_survivors!(children, item_keys(keyfn, items))
+    isnothing(insertions) && return nothing
+    rendered = 0
+    try
+        for i in eachindex(insertions.sources)
+            child = insert_child!(children.session, children.parent, child_before(children, insertions, i),
+                                  items[insertions.sources[i]], child_reservation(insertions.reservations, i))
+            mount_child!(children, insertions, i, child)
+            rendered = i
+        end
+    catch
+        abandon_inserts!(children, insertions, rendered + 1)
+        rethrow()
+    end
+    children.keys = insertions.keys
+    return nothing
+end
+
+# Apply edits in order, without holding the session lock while running widget code.
+function update!(children::KeyedChildren, keyfn::F, items::Vector{T}) where {F,T}
+    state = start_update!(children, nothing)
+    state === :busy && (state = start_update!(children, copy(items)))
+    state === :run || return nothing
+    try
+        while true
+            reconcile!(children, keyfn, items)
+            next = next_update!(children)
+            isnothing(next) && return nothing
+            items = next::Vector{T}
+        end
+    catch
+        stop_updates!(children)
+        rethrow()
+    end
+end
+
+function jsrender(session::Session, list::KeyedList)
+    children = KeyedChildren(session, list.container)
+    keyfn = list.keyfn
+    on_dom(items -> update!(children, keyfn, items), session, children.parent, list.items)
+    update!(children, keyfn, list.items[])
+    return children.parent
 end
