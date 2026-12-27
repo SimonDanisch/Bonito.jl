@@ -4,17 +4,44 @@ All notable changes to Bonito.jl are documented here. The format is based on [Ke
 
 ## [Unreleased]
 
+## [5.4.0]
+
 ### Added
 
-- `HierarchicalMenu` widget with `HierarchicalMenuItem` and `HierarchicalSubMenu` for nested, collapsible menus. The clicked leaf's value is pushed to `menu.selected_value`. Themed via the `--bonito-widget-*` CSS variables (dark-mode aware) and styleable through the `style` keyword.
-- `Bonito.Sessions.on_free(session_id, f)` (JS): runs `f` once when the session is freed, for what a session's code built that Bonito does not track (an editor, a WebGL context). JS `Observable.off(callback)` removes a listener `on` added.
-- `Bonito.on_refused(handler)` (JS): called when the server turns a payload request away (a redirect to a login page, 401, 403). The payload is fetched again once the promise `handler` returns resolves, so an app can wait for its login to come back.
-- `Server(...; handler = HTTPServer.delegate)` accepts existing Bonito handler wrappers, such as `ProtectedRoute`, around all routes, assets and WebSocket upgrades.
-- A message from a page that the server takes half a second or more to handle is logged with its type, the page and, for an observable update, where its listeners are defined. A page's messages are handled one after another, so such a message holds up everything after it, the page's pings included.
+- An app can be exported as a static site that runs Julia in the browser as WebAssembly, without a Julia server (#442). `export_static` goes through the session, so [Whisk](https://github.com/SimonDanisch/Whisk.jl) supplies the exporter (`WasmConnection`, `WasmAssetServer`, `WasmHost`). Julia runs in a `WebWorker()` by default, which uses Bonito's frontend protocol and works with JavaScript integrations such as WGLMakie and Monaco, or on the `MainThread()`, where it updates the DOM itself in batches. `record_states` exercises the widgets during the export so their code is compiled into the module.
+- `Callback(f; js)` as the value of an event attribute (`onclick = Callback(value -> run!(table))`) calls a Julia function, directly where Julia runs in the page and through the connection otherwise. `Notify`, `SetText` and `StopPropagation` describe common event reactions without JavaScript.
+- A Bonito app of another Julia process is mounted through the session proxy (`RemoteAppRef`, `listen_proxy`, `serve_proxy`, `register_app!`, `release_remote_app!`). Closing the subsession it is rendered in releases the remote session and its assets.
+- A typed array the browser sends (`obs.notify(new Uint8Array(...))`) arrives as a Julia vector of its element type.
+
+### Changed
+
+- Requires Observables 0.5.7. Session listeners are scoped with its `ObservableLifetime` (#441).
+- An open-ended byte range (`bytes=0-`, what a `<video>` asks for) is answered with at most 8 MB instead of the whole file. The browser asks for the next piece itself.
+- The bookkeeping of a `KeyedList` (locking, diffing, queueing of updates) is compiled once and precompiled, not for every item type and key function. The first render of a page with one list takes 0.2 s in a fresh process, 0.47 s before (#448).
+- Compile time no longer counts toward the slow-message warning, which now also reports it (#439).
+
+### Fixed
+
+- `on(session, session.on_close)` listeners of a replaced sub-session run when it closes. They were removed before `on_close` fired, so a WGLMakie figure in a replaced sub-session kept polling (#441).
+- A late or duplicate `KeyedList` insert for a row that was removed or re-added in the meantime is discarded instead of leaving a stale row (#439).
+- A value sent from the browser is converted to the observable's element type before it is stored and its listeners run. `Observable{Any}` keeps the decoded value (#249).
+- `FileInput` is rendered through its session, so file selections reach Julia and `multiple = false` is respected (#300).
+- An offline export records the widget's starting value as well, so an exported plot redraws when the reader returns to the default (#407).
+
+## [5.3.1]
 
 ### Changed
 
 - `DOM.div(...)` and every other `DOM`/`SVG` element, `DOM.m` and `DOM.m_unesc` build their node through one method that is compiled and inferred once, and `on(f, session, obs)` and `map!(f, session, ...)` are no longer compiled for each callback. Each call site with its own mix of children, attributes or callback used to be compiled and inferred again: in a large app thousands of copies. BonitoAgents' precompile goes from 54 to 43 s and from 4.6 to 4.0 GB of memory, Bonito's own from 18.0 to 16.8 s. The nodes are the same. `DOM.m` is now Bonito's own function with Hyperscript's signatures.
+
+## [5.3.0]
+
+### Added
+
+- `Bonito.Sessions.on_free(session_id, f)` (JS): runs `f` once when the session is freed, for what a session's code built that Bonito does not track (an editor, a WebGL context). JS `Observable.off(callback)` removes a listener `on` added.
+- `Bonito.on_refused(handler)` (JS): called when the server turns a payload request away (a redirect to a login page, 401, 403). The payload is fetched again once the promise `handler` returns resolves, so an app can wait for its login to come back.
+- `Server(...; handler = HTTPServer.delegate)` accepts existing Bonito handler wrappers, such as `ProtectedRoute`, around all routes, assets and WebSocket upgrades.
+- A message from a page that the server takes half a second or more to handle is logged with its type, the page and, for an observable update, where its listeners are defined. A page's messages are handled one after another, so such a message holds up everything after it, the page's pings included.
 
 ### Fixed
 
@@ -44,6 +71,12 @@ All notable changes to Bonito.jl are documented here. The format is based on [Ke
 - A payload request the server turned away no longer hands the login page it was redirected to to the decoder ("Extra N byte(s) found at buffer[1]"). It fails with "turned away by the server", or waits for `on_refused`.
 - Generated CSS classes are named by the rule they carry, so two sessions on one page (a proxied worker app, several apps in a notebook) no longer give one class name two different rules.
 - `CSS` keeps its declarations in the order given, and so does `merge` (the second rule's declarations come last). A `Dict` wrote them in hash order, so a rule like `"border" => ..., "border-top-color" => ...` could come out with the shorthand last, and a spinner built that way showed a still grey ring. Nested rules keep their order too. A `CSS` built from a plain `Dict` is taken in sorted order.
+
+## [5.2.0]
+
+### Added
+
+- `HierarchicalMenu` widget with `HierarchicalMenuItem` and `HierarchicalSubMenu` for nested, collapsible menus. The clicked leaf's value is pushed to `menu.selected_value`. Themed via the `--bonito-widget-*` CSS variables (dark-mode aware) and styleable through the `style` keyword.
 
 ## [5.0.0]
 
