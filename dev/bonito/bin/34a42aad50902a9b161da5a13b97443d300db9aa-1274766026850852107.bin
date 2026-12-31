@@ -1,7 +1,7 @@
-È?k”Ù$34e3724a-ab6c-4486-8e26-d5515e729638¤rootÇ2Ç/j“Ù$34e3724a-ab6c-4486-8e26-d5515e729638¤rootÔÈÚ’È,k”Ù$34e3724a-ab6c-4486-8e26-d5515e729638¤rootÇ2Ç/j“Ù$34e3724a-ab6c-4486-8e26-d5515e729638¤rootÔÇÈ‚¨msg_type¡2§payloadÇ±f“€Ùcif (typeof Bonito !== 'undefined' && Bonito.set_no_connection) {
+È?k”Ù$a1846036-cf5d-47d6-9d71-a7a657943f54¤rootÇ2Ç/j“Ù$a1846036-cf5d-47d6-9d71-a7a657943f54¤rootÔÈÚ’È,k”Ù$a1846036-cf5d-47d6-9d71-a7a657943f54¤rootÇ2Ç/j“Ù$a1846036-cf5d-47d6-9d71-a7a657943f54¤rootÔÇÈ‚¨msg_type¡2§payloadÇ±f“€Ùcif (typeof Bonito !== 'undefined' && Bonito.set_no_connection) {
     Bonito.set_no_connection();
 }
-ÙH/home/runner/work/Bonito.jl/Bonito.jl/src/connection/no-connection.jl:13È¥k”Ù$34e3724a-ab6c-4486-8e26-d5515e729638¤rootÇ2Ç/j“Ù$34e3724a-ab6c-4486-8e26-d5515e729638¤rootÔÈ@‚¨msg_type¡2§payloadÈ(f“€Ú(    function (container){
+ÙH/home/runner/work/Bonito.jl/Bonito.jl/src/connection/no-connection.jl:13È¥k”Ù$a1846036-cf5d-47d6-9d71-a7a657943f54¤rootÇ2Ç/j“Ù$a1846036-cf5d-47d6-9d71-a7a657943f54¤rootÔÈ@‚¨msg_type¡2§payloadÈ(f“€Ú(    function (container){
         import('https://cdn.esm.sh/v66/three@0.136/es2021/three.js').then(THREE=> {
             var renderer = new THREE.WebGLRenderer({antialias: true});
             renderer.setSize(500, 500);
