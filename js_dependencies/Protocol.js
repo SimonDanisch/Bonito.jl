@@ -205,11 +205,7 @@ register_ext(DOM_NODE_TAG, (uint_8_array, context) => {
         if (key == "juliasvgnode") {
             return; //skip our internal node, needed to create proper svg
         }
-        if (key == "class") {
-            node.className = attributes[key];
-        } else {
-            node.setAttribute(key, attributes[key]);
-        }
+        node.setAttribute(key, attributes[key]);
     });
     children.forEach((child) => node.append(child));
     register_created_node(node);

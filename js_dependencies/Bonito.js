@@ -44,12 +44,12 @@ const {
 } = Sessions;
 
 // Reflected properties update live input state (`value`, `checked`). Other
-// attributes (`data-*`, `aria-*`, `for`) need setAttribute, not an expando.
+// attributes (`data-*`, `aria-*`, `for`, `class`) need setAttribute, not an
+// expando, and so does everything of an SVG element: its properties (`width`,
+// `className`) are read-only.
 function update_node_attribute(node, attribute, value) {
     if (node) {
-        if (attribute === "class") {
-            node.className = value; // Use className for class attribute
-        } else if (attribute in node) {
+        if (attribute in node && !(node instanceof SVGElement)) {
             if (node[attribute] != value) {
                 node[attribute] = value;
             }

@@ -4,6 +4,10 @@ All notable changes to Bonito.jl are documented here. The format is based on [Ke
 
 ## [Unreleased]
 
+### Fixed
+
+- An SVG element with a `class` can be sent as an update, and an observable can drive any of its attributes. Both threw in the browser, since the properties of an SVG element are read-only.
+
 ## [5.4.0]
 
 ### Added

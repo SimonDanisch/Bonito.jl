@@ -156,3 +156,23 @@ end
         rslider[] = [20, 70]
     end
 end
+
+@testset "SVG elements in updates" begin
+    # The properties of an SVG element are read-only, only its attributes can be set.
+    shape, width, class = Observable{Any}("none"), Observable(10), Observable("one")
+    function test_handler(session, request)
+        bar = Bonito.SVG.rect(; id = "bar", height = 10, width, class)
+        return DOM.div(DOM.div(shape; id = "shape"), Bonito.SVG.svg(bar), DOM.div("text"; id = "plain", class))
+    end
+    testsession(test_handler, port=8555) do app
+        attr(id, name) = evaljs(app, js"document.getElementById($id)?.getAttribute($name)")
+        width[] = 42
+        class[] = "two"
+        @test attr("bar", "width") == "42"
+        @test attr("bar", "class") == attr("plain", "class") == "two"
+        shape[] = Bonito.SVG.svg(Bonito.SVG.circle(; id = "dot", class = "new", r = 3))
+        Bonito.wait_for(() -> attr("dot", "r") == "3")
+        @test attr("dot", "class") == "new"
+        @test evaljs(app, js"document.getElementById('dot').namespaceURI") == "http://www.w3.org/2000/svg"
+    end
+end
